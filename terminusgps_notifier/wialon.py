@@ -183,7 +183,7 @@ def clean_phones(phones: list[str]) -> list[str]:
     :rtype: list[str]
 
     """
-    cleaned = []
+    cleaned: list[str] = []
     for phone in phones:
         try:
             validate_e164_phone_number(phone)

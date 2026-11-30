@@ -74,16 +74,14 @@ async def send_notifications(method, phones, dispatchers) -> HttpResponse:
         try:
             await asyncio.gather(*tasks)
         except Exception as error:
-            logger.error(f"{type(dispatcher).__name__} failed: '{error}'")
-        else:
-            return HttpResponse(
-                f"Dispatched via {type(dispatcher).__name__}".encode("utf-8"),
-                status=200,
+            logger.exception(
+                "%s failed: '%s'", type(dispatcher).__name__, error
             )
-    return HttpResponse(
-        f"All dispatchers failed for method: '{method}'".encode("utf-8"),
-        status=500,
-    )
+        else:
+            logger.debug("Dispatched via %s", type(dispatcher).__name__)
+            return HttpResponse(status=200)
+    logger.critical("All dispatchers failed for method: '%s'", method)
+    return HttpResponse(status=500)
 
 
 @require_POST

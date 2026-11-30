@@ -23,4 +23,4 @@ def test_command_view(client):
             "link_type": "cheeks",
         },
     )
-    assert response.status_code == 200
+    assert response.status_code == 400

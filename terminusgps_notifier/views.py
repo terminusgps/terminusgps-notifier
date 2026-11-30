@@ -88,11 +88,13 @@ async def send_notifications(method, phones, dispatchers) -> HttpResponse:
 @csrf_exempt
 @never_cache
 def command(request: HttpRequest, unit_id: int) -> HttpResponse:
+    # validate form data
     form = forms.CommandExecutionForm(request.POST)
     if not form.is_valid():
         logger.error("Invalid form data")
         return HttpResponse(status=400)
 
+    # early return if dry run
     if form.cleaned_data.get("dry_run", False):
         logger.debug(
             "Successfully sent '%s' to unit #%s (%s)",
@@ -102,11 +104,13 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
         )
         return HttpResponse(status=200)
 
+    # retrieve profile and API token
     profile = get_object_or_404(Profile, user__pk=form.cleaned_data["user_id"])
     if not profile.token:
         logger.error("Failed to retrieve token for user '%s'", profile.user)
         return HttpResponse(status=403)
 
+    # login to Wialon API and queue command
     with WialonSession(token=profile.token) as session:
         try:
             session.wialon_api.unit_exec_cmd(
@@ -119,16 +123,17 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                     "flags": 0,
                 }
             )
+        except WialonAPIError as error:
+            logger.critical(error)
+            return HttpResponse(status=500)
+        else:
             logger.debug(
                 "Successfully sent '%s' to unit #%s (%s)",
                 form.cleaned_data["command"],
                 unit_id,
                 form.cleaned_data["unit_name"] or "No name provided",
             )
-        except WialonAPIError as error:
-            logger.critical(error)
-            return HttpResponse(status=500)
-        return HttpResponse(status=200)
+            return HttpResponse(status=200)
 
 
 @require_POST

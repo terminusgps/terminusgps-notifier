@@ -109,6 +109,7 @@ class CommandExecutionForm(forms.Form):
     user_id = forms.IntegerField()
     command = forms.CharField()
     msg_time_int = forms.IntegerField()
+    unit_name = forms.CharField(required=False)
     link_type = forms.ChoiceField(
         choices=[
             ("", _("Auto")),

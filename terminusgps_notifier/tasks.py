@@ -12,11 +12,10 @@ logger = logging.getLogger(__name__)
 @transaction.atomic
 def reset_messages_count(profile_pk):
     try:
-        logger.debug(f"Resetting messages count for profile #{profile_pk}...")
+        logger.debug("Resetting messages count for profile #%s...", profile_pk)
         profile = models.Profile.objects.get(pk=profile_pk)
         profile.messages_count = 0
         profile.save(update_fields=["messages_count"])
-        logger.debug(f"Messages count for profile #{profile_pk} was reset")
+        logger.debug("Messages count for profile #%s was reset", profile_pk)
     except models.Profile.DoesNotExist:
-        logger.error(f"Failed to retrieve profile by id: #{profile_pk}")
-        logger.error(f"Messages count for profile #{profile_pk} wasn't reset")
+        logger.error("Failed to retrieve profile by id: #%s", profile_pk)

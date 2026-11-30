@@ -92,33 +92,38 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
     if not form.is_valid():
         logger.error("Invalid form data")
         return HttpResponse(status=400)
+
     if form.cleaned_data.get("dry_run", False):
         logger.debug(
-            "Successfully sent '%s' to %s",
+            "Successfully sent '%s' to unit #%s (%s)",
             form.cleaned_data["command"],
             unit_id,
+            form.cleaned_data["unit_name"] or "No name provided",
         )
         return HttpResponse(status=200)
+
     profile = get_object_or_404(Profile, user__pk=form.cleaned_data["user_id"])
     if not profile.token:
-        logger.error("Failed to retrieve token for %s", profile)
+        logger.error("Failed to retrieve token for user '%s'", profile.user)
         return HttpResponse(status=403)
+
     with WialonSession(token=profile.token) as session:
         try:
             session.wialon_api.unit_exec_cmd(
                 **{
                     "itemId": unit_id,
                     "commandName": form.cleaned_data["command"],
-                    "linkType": form.cleaned_data.get("link_type", ""),
+                    "linkType": form.cleaned_data["link_type"],
                     "param": "",
                     "timeout": 300,
                     "flags": 0,
                 }
             )
             logger.debug(
-                "Successfully sent '%s' to %s",
+                "Successfully sent '%s' to unit #%s (%s)",
                 form.cleaned_data["command"],
                 unit_id,
+                form.cleaned_data["unit_name"] or "No name provided",
             )
         except WialonAPIError as error:
             logger.critical(error)

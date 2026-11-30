@@ -24,12 +24,12 @@ def test_command_view_with_no_data_returns_400(client):
     assert response.status_code == 400
 
 
-def test_command_view(client):
+def test_command_view_invalid_link_type(client):
     response = client.post(
         "/v3/command/1/",
         data={
             "user_id": 1,
-            "command": "Pulse Open",
+            "command": "Test Command",
             "msg_time_int": 0,
             "dry_run": False,
             "link_type": "cheeks",

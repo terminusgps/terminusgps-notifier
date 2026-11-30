@@ -97,10 +97,10 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
     # early return if dry run
     if form.cleaned_data.get("dry_run", False):
         logger.debug(
-            "Successfully sent '%s' to unit #%s (%s)",
+            "Successfully sent '%s' to unit #%s (via '%s')",
             form.cleaned_data["command"],
             unit_id,
-            form.cleaned_data["unit_name"] or "No name provided",
+            form.cleaned_data["unit_name"] or "Unknown",
         )
         return HttpResponse(status=200)
 
@@ -128,10 +128,10 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
             return HttpResponse(status=500)
         else:
             logger.debug(
-                "Successfully sent '%s' to unit #%s (%s)",
+                "Successfully sent '%s' to unit #%s (via '%s')",
                 form.cleaned_data["command"],
                 unit_id,
-                form.cleaned_data["unit_name"] or "No name provided",
+                form.cleaned_data["unit_name"] or "Unknown",
             )
             return HttpResponse(status=200)
 

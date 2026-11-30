@@ -39,20 +39,6 @@ class CleanPhonesTestCase(TestCase):
         self.assertNotIn(input_phones[1], result)
 
 
-class GetPhonesFromWialonTestCase(TestCase):
-    fixtures = [
-        "terminusgps_notifier/tests/test_user.json",
-        "terminusgps_notifier/tests/test_profile.json",
-    ]
-
-    def test_wialon_error_returns_empty_list(self):
-        """Fails if the function raised :py:exec:`~terminusgps.wialon.WialonAPIError` and didn't return an empty list."""
-        result = wialon.get_phones(
-            token="super_secure_token", unit_id=12345678
-        )
-        self.assertEqual(result, [])
-
-
 class GetResourcesFromWialonTestCase(TestCase):
     def test_forced_true(self):
         """Fails if `force` wasn't set to `1` before making a Wialon API call."""

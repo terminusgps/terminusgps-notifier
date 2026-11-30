@@ -11,15 +11,14 @@ from terminusgps.wialon import flags
 
 logger = logging.getLogger(__name__)
 
-UNKNOWN = 6
-
 
 class WialonAPIError(Exception):
     """Raised when a Wialon API call fails."""
 
     def __init__(self, message, *args, **kwargs) -> None:
         self.message = message
-        self._code = int(getattr(message, "_code", UNKNOWN))
+        # 6 = Unknown error
+        self._code = int(getattr(message, "_code", 6))
         super().__init__(message, *args, **kwargs)
 
     @property

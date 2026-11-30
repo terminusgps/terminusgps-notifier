@@ -135,41 +135,48 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
 
     Returns:
 
-        * 403 - If the user had an invalid subscription.
-        * 403 - If the user was maxed out on messages for the payment period.
+        * 400 - If the provided form data was invalid.
+        * 400 - If the user had an invalid subscription.
+        * 400 - If the user was maxed out on messages for the payment period.
         * 404 - If the provided method was invalid.
         * 404 - If the user didn't have an associated profile.
-        * 406 - If the provided form data was invalid.
         * 500 - If something went wrong dispatching notifications.
         * 204 - If the Wialon unit didn't have any phone numbers assigned.
         * 200 - If phone numbers were found and all notifications were queued successfully.
 
     """
     if method not in settings.NOTIFICATION_DISPATCHERS:
-        return HttpResponse("Invalid method".encode("utf-8"), status=404)
+        logger.error("Invalid method: '%s'", method)
+        return HttpResponse(status=404)
+
     form = forms.NotificationDispatchForm(request.POST)
     if not form.is_valid():
-        return HttpResponse(status=406)
-    profile = get_object_or_404(Profile, user__pk=form.cleaned_data["user_id"])
+        logger.error("Invalid form data")
+        return HttpResponse(status=400)
+
+    user_id = form.cleaned_data["user_id"]
+    unit_id = form.cleaned_data["unit_id"]
+    profile = get_object_or_404(Profile, user__pk=user_id)
     if not profile.user.is_staff:
         if not profile.has_active_subscription():
-            return HttpResponse(
-                "Invalid subscription".encode("utf-8"), status=403
-            )
+            logger.warning("Invalid subscription for '%s'", profile.user)
+            return HttpResponse(status=400)
         if not profile.has_available_messages():
-            return HttpResponse("Messages maxed".encode("utf-8"), status=403)
-    phones = profile.get_wialon_destination_phone_numbers(
-        form.cleaned_data["unit_id"]
-    )
+            logger.warning("Messages maxed for '%s'", profile.user)
+            return HttpResponse(status=400)
+
+    phones = profile.get_wialon_destination_phone_numbers(unit_id)
     if not phones:
-        return HttpResponse("No phones found".encode("utf-8"), status=204)
+        logger.warning("No phones found for #%s", unit_id)
+        return HttpResponse(status=204)
+
     dispatchers = get_dispatchers(form, method)
     response = send_notifications(method, phones, dispatchers)
     if response.status_code == 200:
         profile.update_messages_count_and_save(len(phones))
         DispatchLog.objects.create(
-            user_id=form.cleaned_data["user_id"],
-            unit_id=form.cleaned_data["unit_id"],
+            user_id=user_id,
+            unit_id=unit_id,
             message=form.cleaned_data["message"],
             msg_time_int=form.cleaned_data["msg_time_int"],
             phones=phones,

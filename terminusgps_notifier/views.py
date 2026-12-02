@@ -10,7 +10,6 @@ from django.http import Http404, HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
 from django.template.response import TemplateResponse
 from django.urls import reverse, reverse_lazy
-from django.utils import timezone
 from django.views.decorators.cache import (
     cache_control,
     cache_page,
@@ -32,8 +31,11 @@ from terminusgps_notifier.decorators import (
     htmx_template,
     persistent_wialon_session,
 )
-from terminusgps_notifier.dispatchers import get_dispatchers
-from terminusgps_notifier.models import DispatchLog, Profile
+from terminusgps_notifier.dispatchers import (
+    NotificationDispatcher,
+    get_dispatchers,
+)
+from terminusgps_notifier.models import Profile
 from terminusgps_notifier.wialon import (
     WialonAPIError,
     WialonSession,
@@ -52,7 +54,9 @@ logger = logging.getLogger(__name__)
 
 
 @async_to_sync
-async def send_notifications(method, phones, dispatchers) -> HttpResponse:
+async def send_notifications(
+    method: str, phones: list[str], dispatchers: list[NotificationDispatcher]
+) -> HttpResponse:
     """
     Sends notifications to target phone numbers using dispatchers.
 
@@ -62,11 +66,12 @@ async def send_notifications(method, phones, dispatchers) -> HttpResponse:
     :type phones: list[str]
     :param dispatchers: A list of notification dispatchers.
     :type dispatchers: list[NotificationDispatcher]
-    :returns: An HTTP response with status code 200 if successful delivery.
+    :returns: An HTTP response.
     :rtype: :py:obj:`~django.http.HttpResponse`
 
     """
     for dispatcher in dispatchers:
+        name: str = type(dispatcher).__name__
         tasks = [
             dispatcher.send_notification(to_number=phone, method=method)
             for phone in phones
@@ -74,11 +79,9 @@ async def send_notifications(method, phones, dispatchers) -> HttpResponse:
         try:
             await asyncio.gather(*tasks)
         except Exception as error:
-            logger.exception(
-                "%s failed: '%s'", type(dispatcher).__name__, error
-            )
+            logger.exception("%s failed: '%s'", name, error)
         else:
-            logger.debug("Dispatched via %s", type(dispatcher).__name__)
+            logger.debug("Dispatched via %s", name)
             return HttpResponse(status=200)
     logger.critical("All dispatchers failed for method: '%s'", method)
     return HttpResponse(status=500)
@@ -184,15 +187,6 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
     response = send_notifications(method, phones, dispatchers)
     if response.status_code == 200:
         profile.update_messages_count_and_save(len(phones))
-        DispatchLog.objects.create(
-            user_id=user_id,
-            unit_id=unit_id,
-            message=form.cleaned_data["message"],
-            msg_time_int=form.cleaned_data["msg_time_int"],
-            phones=phones,
-            method=method,
-            pub_date=timezone.now(),
-        )
     return response
 
 

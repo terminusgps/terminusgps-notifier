@@ -98,9 +98,10 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
         return HttpResponse(status=400)
 
     # early return if dry run
+    success_message = "Successfully sent '%s' to unit #%s (via '%s')"
     if form.cleaned_data.get("dry_run", False):
         logger.debug(
-            "Successfully sent '%s' to unit #%s (via '%s')",
+            success_message,
             form.cleaned_data["command"],
             unit_id,
             form.cleaned_data["unit_name"] or "Unknown",
@@ -127,11 +128,11 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                 }
             )
         except WialonAPIError as error:
-            logger.critical(error)
+            logger.exception("Wialon API error occurred: '%s'", error)
             return HttpResponse(status=500)
         else:
             logger.debug(
-                "Successfully sent '%s' to unit #%s (via '%s')",
+                success_message,
                 form.cleaned_data["command"],
                 unit_id,
                 form.cleaned_data["unit_name"] or "Unknown",
@@ -170,24 +171,24 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
     user_id = form.cleaned_data["user_id"]
     unit_id = form.cleaned_data["unit_id"]
     profile = get_object_or_404(Profile, user__pk=user_id)
-    if not profile.user.is_staff:
-        if not profile.has_active_subscription():
-            logger.warning("Invalid subscription for '%s'", profile.user)
-            return HttpResponse(status=400)
-        if not profile.has_available_messages():
-            logger.warning("Messages maxed for '%s'", profile.user)
+    checks = (
+        (profile.has_active_subscription, "Invalid subscription for '%s'"),
+        (profile.has_available_messages, "Messages maxxed for '%s'"),
+    )
+    for check, message in checks:
+        if not check():
+            logger.warning(message, profile.user)
             return HttpResponse(status=400)
 
-    phones = profile.get_wialon_destination_phone_numbers(unit_id)
-    if not phones:
-        logger.warning("No phones found for #%s", unit_id)
+    if phones := profile.get_wialon_destination_phone_numbers(unit_id):
+        dispatchers = get_dispatchers(form, method)
+        response = send_notifications(method, phones, dispatchers)
+        if response.status_code == 200:
+            profile.update_messages_count_and_save(len(phones))
+        return response
+    else:
+        logger.debug("No phones found for #%s", unit_id)
         return HttpResponse(status=204)
-
-    dispatchers = get_dispatchers(form, method)
-    response = send_notifications(method, phones, dispatchers)
-    if response.status_code == 200:
-        profile.update_messages_count_and_save(len(phones))
-    return response
 
 
 class TerminusGPSNotifierLoginView(LoginView):

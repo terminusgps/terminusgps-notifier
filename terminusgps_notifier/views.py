@@ -171,11 +171,10 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
     user_id = form.cleaned_data["user_id"]
     unit_id = form.cleaned_data["unit_id"]
     profile = get_object_or_404(Profile, user__pk=user_id)
-    checks = (
+    for check, message in (
         (profile.has_active_subscription, "Invalid subscription for '%s'"),
         (profile.has_available_messages, "Messages maxxed for '%s'"),
-    )
-    for check, message in checks:
+    ):
         if not check():
             logger.warning(message, profile.user)
             return HttpResponse(status=400)

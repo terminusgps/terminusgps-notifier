@@ -91,6 +91,18 @@ async def send_notifications(
 @csrf_exempt
 @never_cache
 def command(request: HttpRequest, unit_id: int) -> HttpResponse:
+    """
+    Queues a command for a Wialon unit by id.
+
+    Returns:
+
+        * 400 - If the provided form data was invalid.
+        * 404 - If the user didn't have an associated profile.
+        * 403 - If the profile didn't have a Wialon API token.
+        * 500 - If the Wialon API call fails.
+        * 200 - If the command was successfully queued.
+
+    """
     # validate form data
     form = forms.CommandExecutionForm(request.POST)
     if not form.is_valid():

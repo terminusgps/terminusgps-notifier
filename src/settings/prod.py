@@ -6,6 +6,12 @@ from socket import gethostbyname, gethostname
 
 from authorizenet.constants import constants
 
+from .secrets import get_secret
+
+if secret := get_secret("terminusgps-notifier/prod"):
+    for k, v in secret.items():
+        os.environ.setdefault(k, v)
+
 BASE_DIR = Path(__file__).resolve().parent.parent
 
 AUTHORIZENET_SERVICE = "terminusgps.authorizenet.service.AuthorizenetService"

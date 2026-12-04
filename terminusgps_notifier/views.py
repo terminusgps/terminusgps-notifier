@@ -96,15 +96,13 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
     if not form.is_valid():
         logger.error("Invalid form data")
         return HttpResponse(status=400)
+    unit_name = form.cleaned_data["unit_name"] or "Unknown"
 
     # early return if dry run
     success_message = "Successfully sent '%s' to unit #%s (via '%s')"
     if form.cleaned_data.get("dry_run", False):
         logger.debug(
-            success_message,
-            form.cleaned_data["command"],
-            unit_id,
-            form.cleaned_data["unit_name"] or "Unknown",
+            success_message, form.cleaned_data["command"], unit_id, unit_name
         )
         return HttpResponse(status=200)
 
@@ -135,7 +133,7 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                 success_message,
                 form.cleaned_data["command"],
                 unit_id,
-                form.cleaned_data["unit_name"] or "Unknown",
+                unit_name,
             )
             return HttpResponse(status=200)
 
@@ -159,18 +157,22 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
         * 200 - If phone numbers were found and all notifications were queued successfully.
 
     """
+    # validate method
     if method not in settings.NOTIFICATION_DISPATCHERS:
         logger.error("Invalid method: '%s'", method)
         return HttpResponse(status=404)
 
+    # validate form data
     form = forms.NotificationDispatchForm(request.POST)
     if not form.is_valid():
         logger.error("Invalid form data")
         return HttpResponse(status=400)
 
+    # retrieve user profile
     user_id = form.cleaned_data["user_id"]
-    unit_id = form.cleaned_data["unit_id"]
     profile = get_object_or_404(Profile, user__pk=user_id)
+
+    # check if profile can send messages
     for check, message in (
         (profile.has_active_subscription, "Invalid subscription for '%s'"),
         (profile.has_available_messages, "Messages maxxed for '%s'"),
@@ -179,6 +181,8 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
             logger.warning(message, profile.user)
             return HttpResponse(status=400)
 
+    # retrieve phone numbers for unit and dispatch messages
+    unit_id = form.cleaned_data["unit_id"]
     if phones := profile.get_wialon_destination_phone_numbers(unit_id):
         dispatchers = get_dispatchers(form, method)
         response = send_notifications(method, phones, dispatchers)

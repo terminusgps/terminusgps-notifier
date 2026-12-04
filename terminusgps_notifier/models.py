@@ -1,10 +1,19 @@
+import functools
+import logging
+
 from django.contrib.auth import get_user_model
 from django.db import models
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from encrypted_field import EncryptedField
 
-from terminusgps_notifier.wialon import get_phones
+from terminusgps_notifier.wialon import (
+    WialonAPIError,
+    WialonSession,
+    get_phones,
+)
+
+logger = logging.getLogger(__name__)
 
 
 class Profile(models.Model):
@@ -64,3 +73,30 @@ class DispatchLog(models.Model):
 
     def __str__(self) -> str:
         return f"DispatchLog #{self.pk}"
+
+    @functools.lru_cache
+    def get_profile(self) -> Profile | None:
+        try:
+            profile = Profile.objects.get(user__pk=self.user_id)
+        except Profile.DoesNotExist as error:
+            logger.exception(
+                "Failed to retrieve profile for user #%s", self.user_id, error
+            )
+            return None
+        else:
+            return profile
+
+    @functools.lru_cache
+    def get_unit_name(self) -> str | None:
+        if profile := self.get_profile():
+            try:
+                with WialonSession(token=profile.token) as session:
+                    response = session.wialon_api.core_search_item(
+                        **{"id": self.unit_id, "flags": 1}
+                    )
+            except WialonAPIError as error:
+                logger.exception(
+                    "Failed to retrieve unit name for #%s", self.unit_id, error
+                )
+            else:
+                return response.get("item", {}).get("nm")

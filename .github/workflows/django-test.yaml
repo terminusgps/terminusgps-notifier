@@ -27,10 +27,7 @@ jobs:
           python-version-file: ".python-version"
 
       - name: Install project
-        run: uv sync --locked
-
-      - name: Set DJANGO_SETTINGS_MODULE
-        run: export DJANGO_SETTINGS_MODULE="src.settings.dev"
+        run: uv sync --dev --locked
 
       - name: Run tests
         run: uv run manage.py pytest --ds=src.settings.dev

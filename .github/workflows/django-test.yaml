@@ -30,4 +30,4 @@ jobs:
         run: uv sync --locked
 
       - name: Run tests
-        run: uv run manage.py test --settings=src.settings.dev
+        run: uv run manage.py pytest --ds=src.settings.dev

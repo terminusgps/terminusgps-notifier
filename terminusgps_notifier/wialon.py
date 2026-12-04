@@ -153,7 +153,7 @@ def validate_e164_phone_number(value: str) -> None:
     if len(value.removeprefix("+")) > 15:
         raise ValidationError(
             _(
-                "E.164 phone number cannot be greater than 15 characters in length, got %(len)s."
+                "E.164 phone number cannot be greater than 15 characters in length, got %(len)s"
             ),
             code="invalid",
             params={"len": len(value.removeprefix("+"))},

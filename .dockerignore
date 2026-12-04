@@ -2,5 +2,6 @@
 .env
 docker/
 dist/
+docs/
 __pycache__/
 shell.nix

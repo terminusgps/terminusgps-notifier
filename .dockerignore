@@ -3,3 +3,4 @@
 docker/
 dist/
 __pycache__/
+shell.nix

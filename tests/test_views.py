@@ -19,23 +19,53 @@ def profile(django_user_model):
     return Profile.objects.create(user=user)
 
 
-def test_command_view_with_no_data_returns_400(client):
+def test_command_invalid_data_returns_400(client):
     response = client.post("/v3/command/1/")
     assert response.status_code == 400
 
 
-def test_command_view_invalid_link_type(client):
+def test_command_valid_data_returns_200(client):
     response = client.post(
         "/v3/command/1/",
         data={
+            "dry_run": True,
             "user_id": 1,
-            "command": "Test Command",
             "msg_time_int": 0,
-            "dry_run": False,
-            "link_type": "cheeks",
+            "command": "test",
         },
     )
-    assert response.status_code == 400
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_command_no_profile_returns_404(client, profile):
+    response = client.post(
+        "/v3/command/1/",
+        data={
+            "dry_run": False,
+            "user_id": profile.user.pk + 1,
+            "msg_time_int": 0,
+            "command": "test",
+        },
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_no_token_returns_403(client, profile):
+    profile.token = None
+    profile.save()
+    profile.refresh_from_db()
+    response = client.post(
+        "/v3/command/1/",
+        data={
+            "dry_run": False,
+            "user_id": profile.user.pk,
+            "msg_time_int": 0,
+            "command": "test",
+        },
+    )
+    assert response.status_code == 403
 
 
 def test_notify_invalid_method_returns_404(client):
@@ -50,12 +80,12 @@ def test_notify_invalid_form_returns_400(client):
     assert response.status_code == 400
 
 
-@pytest.mark.django_db
-def test_notify_non_existent_profile_returns_404(client):
+@pytest.mark.django_db(transaction=True)
+def test_notify_no_profile_returns_404(client, profile):
     response = client.post(
         "/v3/notify/sms/",
         data={
-            "user_id": 1,
+            "user_id": profile.user.pk + 1,
             "unit_id": 12345678,
             "message": "test",
             "msg_time_int": 0,

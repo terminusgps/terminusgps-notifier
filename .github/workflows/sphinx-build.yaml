@@ -26,9 +26,6 @@ jobs:
         with:
           python-version-file: ".python-version"
 
-      - name: Set DJANGO_SETTINGS_MODULE
-        run: export DJANGO_SETTINGS_MODULE="src.settings.dev"
-
       - name: Install project
         run: uv sync --locked --group docs
 

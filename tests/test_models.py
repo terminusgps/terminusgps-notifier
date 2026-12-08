@@ -48,6 +48,16 @@ def test_profile_update_messages_count_and_save(profile):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_profile_reset_messages_count_and_save(profile):
+    profile.messages_count = 500
+    profile.messages_limit = 500
+    profile.save(update_fields=["messages_count", "messages_limit"])
+    profile.reset_messages_count_and_save()
+    profile.refresh_from_db()
+    assert profile.messages_count == 0
+
+
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
     "messages_count,messages_limit,result",
     [(499, 500, True), (500, 500, False), (501, 500, False), (0, 0, False)],

@@ -42,6 +42,11 @@ class Profile(models.Model):
         self.messages_count = models.F("messages_count") + num_messages
         self.save(update_fields=["messages_count"])
 
+    def reset_messages_count_and_save(self) -> None:
+        """Sets :py:attr:`messages_count` to 0 then saves."""
+        self.messages_count = 0
+        self.save(update_fields=["messages_count"])
+
     def has_available_messages(self) -> bool:
         """Returns whether the profile has reached its messaging limit."""
         return self.messages_count < self.messages_limit

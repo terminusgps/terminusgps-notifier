@@ -133,12 +133,12 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                     "commandName": form.cleaned_data["command"],
                     "linkType": form.cleaned_data["link_type"],
                     "param": "",
-                    "timeout": 300,
-                    "flags": 0,
+                    "timeout": form.cleaned_data["timeout"] or 300,
+                    "flags": form.cleaned_data["flags"] or 0,
                 }
             )
         except WialonAPIError as error:
-            logger.exception("Wialon API error occurred: '%s'", error)
+            logger.exception(error)
             return HttpResponse(status=500)
         else:
             logger.debug(

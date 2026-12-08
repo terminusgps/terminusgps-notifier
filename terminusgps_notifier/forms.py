@@ -108,7 +108,7 @@ class SubscriptionCreationForm(forms.Form):
 class CommandExecutionForm(forms.Form):
     user_id = forms.IntegerField()
     command = forms.CharField()
-    msg_time_int = forms.IntegerField()
+    msg_time_int = forms.IntegerField(required=False)
     unit_name = forms.CharField(required=False)
     link_type = forms.ChoiceField(
         choices=[
@@ -118,10 +118,22 @@ class CommandExecutionForm(forms.Form):
             ("vrt", _("Virtual")),
             ("gsm", _("SMS")),
         ],
-        required=False,
         initial="",
+        required=False,
     )
     dry_run = forms.BooleanField(initial=False, required=False)
+    timeout = forms.IntegerField(required=False, min_value=0)
+    flags = forms.TypedChoiceField(
+        choices=[
+            (0, _("Use any phone")),
+            (0x1, _("Use primary phone")),
+            (0x2, _("Use secondary phone")),
+            (0x10, _("Send 'param' in JSON format")),
+        ],
+        coerce=int,
+        initial=0,
+        required=False,
+    )
 
 
 class NotificationDispatchForm(forms.Form):

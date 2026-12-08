@@ -2,11 +2,8 @@ import base64
 import os
 from pathlib import Path
 
-from authorizenet.constants import constants
-
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-AUTHORIZENET_SERVICE = "terminusgps.authorizenet.service.AuthorizenetService"
 ALLOWED_HOSTS = ["localhost", "127.0.0.1"]
 ASGI_APPLICATION = "src.asgi.application"
 AWS_PINPOINT_CONFIGURATION_ARN = os.getenv("AWS_PINPOINT_CONFIGURATION_ARN")
@@ -21,11 +18,7 @@ CSRF_COOKIE_SECURE = False
 DEBUG = True
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en-us"
-MERCHANT_AUTH_ENVIRONMENT = constants.SANDBOX
 WIALON_TOKEN = os.getenv("WIALON_TOKEN")
-MERCHANT_AUTH_LOGIN_ID = os.getenv("MERCHANT_AUTH_LOGIN_ID")
-MERCHANT_AUTH_TRANSACTION_KEY = os.getenv("MERCHANT_AUTH_TRANSACTION_KEY")
-MERCHANT_AUTH_VALIDATION_MODE = "testMode"
 DJANGO_ENCRYPTED_FIELD_ALGORITHM = os.getenv(
     "DJANGO_ENCRYPTED_FIELD_ALGORITHM", "SS20"
 )

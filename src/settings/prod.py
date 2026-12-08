@@ -4,8 +4,6 @@ import sys
 from pathlib import Path
 from socket import gethostbyname, gethostname
 
-from authorizenet.constants import constants
-
 from .secrets import get_secret
 
 if secret := get_secret("terminusgps-notifier/prod"):
@@ -14,7 +12,6 @@ if secret := get_secret("terminusgps-notifier/prod"):
 
 BASE_DIR = Path(__file__).resolve().parent.parent
 
-AUTHORIZENET_SERVICE = "terminusgps.authorizenet.service.AuthorizenetService"
 ALLOWED_HOSTS = [
     ".terminusgps.com",
     ".elb.amazonaws.com",
@@ -34,10 +31,6 @@ CSRF_COOKIE_SECURE = True
 DEBUG = False
 DEFAULT_AUTO_FIELD = "django.db.models.BigAutoField"
 LANGUAGE_CODE = "en-us"
-MERCHANT_AUTH_ENVIRONMENT = constants.PRODUCTION
-MERCHANT_AUTH_LOGIN_ID = os.getenv("MERCHANT_AUTH_LOGIN_ID")
-MERCHANT_AUTH_TRANSACTION_KEY = os.getenv("MERCHANT_AUTH_TRANSACTION_KEY")
-MERCHANT_AUTH_VALIDATION_MODE = "liveMode"
 DJANGO_ENCRYPTED_FIELD_ALGORITHM = os.getenv(
     "DJANGO_ENCRYPTED_FIELD_ALGORITHM", "SS20"
 )

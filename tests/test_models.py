@@ -1,6 +1,6 @@
 import pytest
 
-from terminusgps_notifier.models import Profile
+from terminusgps_notifier.models import DispatchLog, Profile
 
 
 @pytest.fixture
@@ -9,6 +9,18 @@ def profile(django_user_model):
         username="testuser", password="super_secure_password1!"
     )
     return Profile.objects.create(user=user)
+
+
+@pytest.fixture
+def dispatchlog(profile):
+    return DispatchLog.objects.create(
+        user_id=profile.user.pk,
+        unit_id=1,
+        message="test",
+        msg_time_int=0,
+        phones=["+15555555555"],
+        method="sms",
+    )
 
 
 @pytest.mark.django_db(transaction=True)
@@ -39,23 +51,42 @@ def test_update_messages_count_and_save(profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_has_available_messages(profile):
+    # Count: 499; Limit: 500 = True
     profile.messages_count = 499
     profile.messages_limit = 500
     profile.save(update_fields=["messages_count", "messages_limit"])
     profile.refresh_from_db()
     assert profile.has_available_messages()
+
+    # Count: 500; Limit: 500 = False
     profile.messages_count = 500
     profile.messages_limit = 500
     profile.save(update_fields=["messages_count", "messages_limit"])
     profile.refresh_from_db()
     assert not profile.has_available_messages()
+
+    # Count: 501; Limit: 500 = False
+    profile.messages_count = 501
+    profile.messages_limit = 500
+    profile.save(update_fields=["messages_count", "messages_limit"])
+    profile.refresh_from_db()
+    assert not profile.has_available_messages()
+
+    # Count: -1; Limit: 500 = False
     profile.messages_count = -1
     profile.messages_count = 500
     profile.save(update_fields=["messages_count", "messages_limit"])
     profile.refresh_from_db()
     assert not profile.has_available_messages()
+
+    # Count: 0; Limit: 0 = False
     profile.messages_count = 0
     profile.messages_limit = 0
     profile.save(update_fields=["messages_count", "messages_limit"])
     profile.refresh_from_db()
     assert not profile.has_available_messages()
+
+
+@pytest.mark.django_db(transaction=True)
+def test_get_profile(dispatchlog, profile):
+    assert dispatchlog.get_profile() == profile

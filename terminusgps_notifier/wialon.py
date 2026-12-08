@@ -29,8 +29,8 @@ class Wialon(wialon.api.Wialon):
     def call(self, action_name, *argc, **kwargs) -> dict[str, typing.Any]:
         try:
             result = super().call(action_name, *argc, **kwargs)
-        except wialon.api.WialonError as e:
-            raise WialonAPIError(e)
+        except wialon.api.WialonError as error:
+            raise WialonAPIError(error)
         return result
 
 
@@ -80,8 +80,7 @@ class WialonSession:
             response = self.wialon_api.core_logout({})
             if not int(response.get("error")) == 0:
                 raise WialonAPIError(
-                    f"Failed to logout of the Wialon API session #{sid}",
-                    code=int(response.get("error")),
+                    f"Failed to logout of the Wialon API session #{sid}"
                 )
             self.wialon_api.sid = None
 

@@ -15,7 +15,6 @@ BASE_DIR = Path(__file__).resolve().parent.parent
 ALLOWED_HOSTS = [
     ".terminusgps.com",
     ".elb.amazonaws.com",
-    ".authorizenet.com",
     gethostbyname(gethostname()),
 ]
 ASGI_APPLICATION = "src.asgi.application"

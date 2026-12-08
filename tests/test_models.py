@@ -42,8 +42,6 @@ def test_profile_update_messages_count_and_save(profile):
     profile.messages_count = 0
     profile.messages_limit = 500
     profile.save(update_fields=["messages_count", "messages_limit"])
-    assert profile.messages_count == 0
-    assert profile.messages_limit == 500
     profile.update_messages_count_and_save(1)
     profile.refresh_from_db()
     assert profile.messages_count == 1

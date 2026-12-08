@@ -29,8 +29,8 @@ MERCHANT_AUTH_VALIDATION_MODE = "testMode"
 DJANGO_ENCRYPTED_FIELD_ALGORITHM = os.getenv(
     "DJANGO_ENCRYPTED_FIELD_ALGORITHM", "SS20"
 )
-DJANGO_ENCRYPTED_FIELD_KEY = base64.b64decode(
-    os.getenv("DJANGO_ENCRYPTED_FIELD_KEY", "")
+DJANGO_ENCRYPTED_FIELD_KEY = base64.urlsafe_b64decode(
+    "ReRAm494HyMYsMEVyiE5tUQmJn1rr2A5lEr-zcsq3N0="
 )
 ROOT_URLCONF = "src.urls"
 SECRET_KEY = "k_il7ce@&k-=n9zo+7_^^b4kb+k$7##aa&z#=3(s7jkc_w5j9l"

@@ -6,11 +6,7 @@ from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from encrypted_field import EncryptedField
 
-from terminusgps_notifier.wialon import (
-    WialonAPIError,
-    WialonSession,
-    get_phones,
-)
+from terminusgps_notifier.wialon import get_phones
 
 logger = logging.getLogger(__name__)
 
@@ -81,16 +77,3 @@ class DispatchLog(models.Model):
             return None
         else:
             return profile
-
-    def get_unit_name(self) -> str | None:
-        if profile := self.get_profile():
-            with WialonSession(token=profile.token) as session:
-                try:
-                    response = session.wialon_api.core_search_item(
-                        **{"id": self.unit_id, "flags": 1}
-                    )
-                except WialonAPIError as error:
-                    logger.exception(error)
-                    return None
-                else:
-                    return response.get("item", {}).get("nm")

@@ -17,8 +17,8 @@ def get_secret(
 
     try:
         response = client.get_secret_value(SecretId=secret_id)
-    except ClientError as e:
-        logger.exception(e)
+    except ClientError as error:
+        logger.exception(error)
         return {}
     else:
         return json.loads(response["SecretString"])

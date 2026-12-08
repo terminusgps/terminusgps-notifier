@@ -139,7 +139,7 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
             profile.update_messages_count_and_save(len(phones))
         return response
     else:
-        logger.debug("No phones found for #%s", unit_id)
+        logger.debug("No valid phones found for #%s", unit_id)
         return HttpResponse(status=204)
 
 

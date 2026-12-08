@@ -32,6 +32,9 @@ dependencies = [
 Documentation = "https://docs.terminusgps.com"
 Repository = "https://github.com/terminusgps/terminusgps-notifier"
 
+[tool.pytest]
+DJANGO_SETTINGS_MODULE = "src.settings.dev"
+
 [build-system]
 requires = ["hatchling"]
 build-backend = "hatchling.build"

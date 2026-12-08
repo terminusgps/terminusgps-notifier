@@ -5,7 +5,8 @@ from django.contrib import messages
 from django.contrib.auth.models import AbstractBaseUser
 from django.http import HttpRequest, HttpResponse
 from django.shortcuts import get_object_or_404, redirect
-from terminusgps.wialon.session import WialonSession
+
+from terminusgps_notifier.wialon import WialonSession
 
 from .models import Profile
 

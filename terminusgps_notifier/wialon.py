@@ -7,7 +7,6 @@ from collections.abc import Sequence
 import wialon
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
-from terminusgps.wialon import flags
 
 logger = logging.getLogger(__name__)
 
@@ -292,7 +291,7 @@ def get_cfield_phone_numbers(
     )
     try:
         response = session.wialon_api.core_search_item(
-            **{"id": unit_id, "flags": flags.DataFlag.UNIT_CUSTOM_FIELDS}
+            **{"id": unit_id, "flags": 8}  # Unit custom fields
         )
     except WialonAPIError as e:
         logger.exception(e)

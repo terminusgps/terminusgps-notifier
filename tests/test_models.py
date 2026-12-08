@@ -24,13 +24,13 @@ def dispatchlog(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_get_wialon_destination_phone_numbers_no_token(profile):
+def test_profile_get_wialon_destination_phone_numbers_no_token(profile):
     result = profile.get_wialon_destination_phone_numbers(12345678)
     assert len(result) == 0
 
 
 @pytest.mark.django_db(transaction=True)
-def test_set_wialon_api_token_and_save(profile):
+def test_profile_set_wialon_api_token_and_save(profile):
     for token in ("super_secure_token1!", "another_secure_token1!"):
         profile.set_wialon_api_token_and_save(token)
         profile.refresh_from_db()
@@ -38,7 +38,7 @@ def test_set_wialon_api_token_and_save(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_update_messages_count_and_save(profile):
+def test_profile_update_messages_count_and_save(profile):
     profile.messages_count = 0
     profile.messages_limit = 500
     profile.save(update_fields=["messages_count", "messages_limit"])
@@ -50,7 +50,7 @@ def test_update_messages_count_and_save(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_has_available_messages(profile):
+def test_profile_has_available_messages(profile):
     # Count: 499; Limit: 500 = True
     profile.messages_count = 499
     profile.messages_limit = 500
@@ -88,5 +88,5 @@ def test_has_available_messages(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_get_profile(dispatchlog, profile):
+def test_dispatchlog_get_profile(dispatchlog, profile):
     assert dispatchlog.get_profile() == profile

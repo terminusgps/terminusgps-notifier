@@ -71,7 +71,7 @@ async def send_notifications(
 
     """
     for dispatcher in dispatchers:
-        name: str = type(dispatcher).__name__
+        name = type(dispatcher).__name__
         tasks = [
             dispatcher.send_notification(to_number=phone, method=method)
             for phone in phones
@@ -79,12 +79,68 @@ async def send_notifications(
         try:
             await asyncio.gather(*tasks)
         except Exception as error:
-            logger.exception("%s failed: '%s'", name, error)
+            logger.error("%s failed: '%s'", name, error)
         else:
             logger.debug("Dispatched via %s", name)
             return HttpResponse(status=200)
     logger.critical("All dispatchers failed for method: '%s'", method)
     return HttpResponse(status=500)
+
+
+@require_POST
+@csrf_exempt
+@never_cache
+def notify(request: HttpRequest, method: str) -> HttpResponse:
+    """
+    Delivers notifications to destination phone numbers via `method`.
+
+    Returns:
+
+        * 400 - If the provided form data was invalid.
+        * 400 - If the user had an invalid subscription.
+        * 400 - If the user was maxed out on messages for the payment period.
+        * 404 - If the provided method was invalid.
+        * 404 - If the user didn't have an associated profile.
+        * 500 - If something went wrong dispatching notifications.
+        * 204 - If the Wialon unit didn't have any phone numbers assigned.
+        * 200 - If phone numbers were found and all notifications were queued successfully.
+
+    """
+    # validate method
+    if method not in settings.NOTIFICATION_DISPATCHERS:
+        logger.error("Invalid method: '%s'", method)
+        return HttpResponse(status=404)
+
+    # validate form data
+    form = forms.NotificationDispatchForm(request.POST)
+    if not form.is_valid():
+        logger.error("Invalid form data")
+        return HttpResponse(status=400)
+
+    # retrieve user profile
+    user_id = form.cleaned_data["user_id"]
+    profile = get_object_or_404(Profile, user__pk=user_id)
+
+    # check if profile can send messages
+    for check, message in (
+        (profile.has_active_subscription, "Invalid subscription for '%s'"),
+        (profile.has_available_messages, "Messages maxxed for '%s'"),
+    ):
+        if not check():
+            logger.warning(message, profile.user)
+            return HttpResponse(status=400)
+
+    # retrieve phone numbers for unit and dispatch messages
+    unit_id = form.cleaned_data["unit_id"]
+    if phones := profile.get_wialon_destination_phone_numbers(unit_id):
+        dispatchers = get_dispatchers(form, method)
+        response = send_notifications(method, phones, dispatchers)
+        if response.status_code == 200:
+            profile.update_messages_count_and_save(len(phones))
+        return response
+    else:
+        logger.debug("No phones found for #%s", unit_id)
+        return HttpResponse(status=204)
 
 
 @require_POST
@@ -148,62 +204,6 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                 unit_name,
             )
             return HttpResponse(status=200)
-
-
-@require_POST
-@csrf_exempt
-@never_cache
-def notify(request: HttpRequest, method: str) -> HttpResponse:
-    """
-    Delivers notifications to destination phone numbers via `method`.
-
-    Returns:
-
-        * 400 - If the provided form data was invalid.
-        * 400 - If the user had an invalid subscription.
-        * 400 - If the user was maxed out on messages for the payment period.
-        * 404 - If the provided method was invalid.
-        * 404 - If the user didn't have an associated profile.
-        * 500 - If something went wrong dispatching notifications.
-        * 204 - If the Wialon unit didn't have any phone numbers assigned.
-        * 200 - If phone numbers were found and all notifications were queued successfully.
-
-    """
-    # validate method
-    if method not in settings.NOTIFICATION_DISPATCHERS:
-        logger.error("Invalid method: '%s'", method)
-        return HttpResponse(status=404)
-
-    # validate form data
-    form = forms.NotificationDispatchForm(request.POST)
-    if not form.is_valid():
-        logger.error("Invalid form data")
-        return HttpResponse(status=400)
-
-    # retrieve user profile
-    user_id = form.cleaned_data["user_id"]
-    profile = get_object_or_404(Profile, user__pk=user_id)
-
-    # check if profile can send messages
-    for check, message in (
-        (profile.has_active_subscription, "Invalid subscription for '%s'"),
-        (profile.has_available_messages, "Messages maxxed for '%s'"),
-    ):
-        if not check():
-            logger.warning(message, profile.user)
-            return HttpResponse(status=400)
-
-    # retrieve phone numbers for unit and dispatch messages
-    unit_id = form.cleaned_data["unit_id"]
-    if phones := profile.get_wialon_destination_phone_numbers(unit_id):
-        dispatchers = get_dispatchers(form, method)
-        response = send_notifications(method, phones, dispatchers)
-        if response.status_code == 200:
-            profile.update_messages_count_and_save(len(phones))
-        return response
-    else:
-        logger.debug("No phones found for #%s", unit_id)
-        return HttpResponse(status=204)
 
 
 class TerminusGPSNotifierLoginView(LoginView):

@@ -78,10 +78,8 @@ class DispatchLog(models.Model):
     def get_profile(self) -> Profile | None:
         try:
             profile = Profile.objects.get(user__pk=self.user_id)
-        except Profile.DoesNotExist as error:
-            logger.exception(
-                "Failed to retrieve profile for user #%s", self.user_id, error
-            )
+        except Profile.DoesNotExist as e:
+            logger.exception(e)
             return None
         else:
             return profile
@@ -94,9 +92,7 @@ class DispatchLog(models.Model):
                     response = session.wialon_api.core_search_item(
                         **{"id": self.unit_id, "flags": 1}
                     )
-            except WialonAPIError as error:
-                logger.exception(
-                    "Failed to retrieve unit name for #%s", self.unit_id, error
-                )
+            except WialonAPIError as e:
+                logger.exception(e)
             else:
                 return response.get("item", {}).get("nm")

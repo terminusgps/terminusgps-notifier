@@ -1,7 +1,11 @@
 import pytest
 from django.core.exceptions import ValidationError
 
-from terminusgps_notifier.wialon import validate_e164_phone_number
+from terminusgps_notifier.wialon import (
+    clean_phones,
+    get_phones,
+    validate_e164_phone_number,
+)
 
 
 def test_validate_e164_phone_number_empty_value():
@@ -30,3 +34,15 @@ def test_validate_e164_phone_number_longer_than_15():
     with pytest.raises(ValidationError) as exc_info:
         validate_e164_phone_number("+155555555555555555555555")
     assert exc_info.value.args[0] == expected
+
+
+def test_clean_phones():
+    phones = ["+15555555555", "+15a55555555"]
+    result = clean_phones(phones)
+    assert "+15555555555" in result
+    assert "+15a55555555" not in result
+
+
+def test_get_phones_no_token():
+    result = get_phones(token=None, unit_id=1)
+    assert len(result) == 0

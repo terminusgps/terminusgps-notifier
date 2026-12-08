@@ -25,8 +25,8 @@ def dispatchlog(profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_profile_get_wialon_destination_phone_numbers_no_token(profile):
-    result = profile.get_wialon_destination_phone_numbers(12345678)
-    assert len(result) == 0
+    phones = profile.get_wialon_destination_phone_numbers(12345678)
+    assert len(phones) == 0
 
 
 @pytest.mark.django_db(transaction=True)

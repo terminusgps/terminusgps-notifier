@@ -31,6 +31,7 @@ jobs:
 
       - name: Build docs
         run: |
+          export DJANGO_SETTINGS_MODULE="src.settings.dev"
           source .venv/bin/activate
           cd docs
           make html

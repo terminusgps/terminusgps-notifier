@@ -66,26 +66,6 @@ urlpatterns = [
         views.trigger_parameters_form,
         name="trigger parameters form",
     ),
-    path(
-        "authorizenet/subscriptions/create/",
-        views.create_subscription,
-        name="create subscription",
-    ),
-    path(
-        "authorizenet/subscriptions/details/",
-        views.detail_subscription,
-        name="detail subscription",
-    ),
-    path(
-        "authorizenet/subscriptions/cancel/",
-        views.cancel_subscription,
-        name="cancel subscription",
-    ),
-    path(
-        "authorizenet/hosted-profile/",
-        views.authorizenet_hosted_profile_page,
-        name="hosted profile",
-    ),
     path("wialon/login/", views.wialon_login, name="wialon login"),
     path("v3/health/", views.health_check, name="health check"),
     path("v3/notify/<str:method>/", views.notify, name="notify"),

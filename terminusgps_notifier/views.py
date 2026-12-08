@@ -291,20 +291,6 @@ def source_code(request: HtmxHttpRequest) -> HttpResponse:
     )(request)
 
 
-@login_required
-@require_http_methods(["GET", "POST"])
-@htmx_template("terminusgps_notifier/cancel_subscription.html")
-def cancel_subscription(request: HtmxHttpRequest) -> HttpResponse:
-    return TemplateResponse(request, request.template_name, status=403)
-
-
-@login_required
-@require_http_methods(["GET", "POST"])
-@htmx_template("terminusgps_notifier/create_subscription.html")
-def create_subscription(request: HtmxHttpRequest) -> HttpResponse:
-    return TemplateResponse(request, request.template_name, status=403)
-
-
 @vary_on_headers("HX-Request")
 @cache_control(private=True)
 @cache_page(60 * 3)
@@ -350,14 +336,6 @@ def detail_notifications(
         object = response[0]
     context = {"object": object}
     return TemplateResponse(request, request.template_name, context)
-
-
-@login_required
-@never_cache
-@require_http_methods(["GET", "POST"])
-@htmx_template("terminusgps_notifier/hosted_profile.html")
-def authorizenet_hosted_profile_page(request: HtmxHttpRequest) -> HttpResponse:
-    return TemplateResponse(request, request.template_name, {})
 
 
 @login_required
@@ -497,13 +475,6 @@ def select_units(request: HtmxHttpRequest) -> HttpResponse:
         object_list = response["items"]
     context = {"object_list": object_list}
     return TemplateResponse(request, request.template_name, context)
-
-
-@login_required
-@require_GET
-@htmx_template("terminusgps_notifier/detail_subscription.html")
-def detail_subscription(request: HtmxHttpRequest) -> HttpResponse:
-    return TemplateResponse(request, request.template_name, {})
 
 
 @login_required

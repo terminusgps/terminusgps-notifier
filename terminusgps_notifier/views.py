@@ -223,7 +223,9 @@ class TerminusGPSNotifierLogoutView(LogoutView):
 @require_http_methods(["GET", "POST"])
 @htmx_template("terminusgps_notifier/register.html")
 def register(request: HtmxHttpRequest) -> HttpResponse:
-    if request.method == "POST":
+    if request.method != "POST":
+        form = forms.UserCreationForm({})
+    else:
         form = forms.UserCreationForm(request.POST)
         if form.is_valid():
             user = form.save(commit=True)
@@ -235,8 +237,6 @@ def register(request: HtmxHttpRequest) -> HttpResponse:
                 next=reverse("terminusgps_notifier:dashboard"),
                 login_url=reverse("terminusgps_notifier:login"),
             )
-    else:
-        form = forms.UserCreationForm({})
     return TemplateResponse(request, request.template_name, {"form": form})
 
 
@@ -343,7 +343,7 @@ def detail_notifications(
             wialon_sid, resource_id, [notification_id]
         )
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object = None
     else:
@@ -372,7 +372,7 @@ def list_resources(request: HtmxHttpRequest) -> HttpResponse:
     try:
         response = get_resources(wialon_sid, force_refresh)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
@@ -393,7 +393,7 @@ def select_resources(request: HtmxHttpRequest) -> HttpResponse:
     try:
         response = get_resources(wialon_sid, force_refresh)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
@@ -413,7 +413,7 @@ def select_geofences(
     try:
         response = get_geozones(request.session["wialon_sid"], resource_id)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
@@ -438,7 +438,7 @@ def list_notifications(
             request.session["wialon_sid"], resource_id
         )
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
@@ -462,7 +462,7 @@ def detail_resources(
         session = get_session(request.session["wialon_sid"])
         response = session.wialon_api.core_search_item(**params)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.error(request, error)
         object = None
     else:
@@ -490,7 +490,7 @@ def select_units(request: HtmxHttpRequest) -> HttpResponse:
             wialon_sid, resource_id, items_type, force_refresh
         )
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         messages.warning(request, error)
         object_list = []
     else:
@@ -523,7 +523,7 @@ def create_notification_step_one(request: HtmxHttpRequest) -> HttpResponse:
     try:
         response = get_resources(wialon_sid, forced_refresh)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         object_list = []
     else:
         object_list = response["items"]
@@ -617,7 +617,7 @@ def create_notification_step_review(request: HtmxHttpRequest) -> HttpResponse:
         try:
             create_notification(wialon_sid, params)
         except WialonAPIError as error:
-            logger.error(error)
+            logger.exception(error)
             messages.error(request, error)
         else:
             request.session.pop("step_one_data", None)
@@ -655,7 +655,7 @@ def unit_name(request: HtmxHttpRequest, unit_id: int) -> HttpResponse:
     try:
         response = get_unit(request.session["wialon_sid"], unit_id)
     except WialonAPIError as error:
-        logger.error(error)
+        logger.exception(error)
         name = None
     else:
         name = response["item"]["nm"]

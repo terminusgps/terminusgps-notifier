@@ -1,4 +1,3 @@
-import functools
 import logging
 
 from django.contrib.auth import get_user_model
@@ -74,25 +73,24 @@ class DispatchLog(models.Model):
     def __str__(self) -> str:
         return f"DispatchLog #{self.pk}"
 
-    @functools.lru_cache
     def get_profile(self) -> Profile | None:
         try:
             profile = Profile.objects.get(user__pk=self.user_id)
-        except Profile.DoesNotExist as e:
-            logger.exception(e)
+        except Profile.DoesNotExist as error:
+            logger.exception(error)
             return None
         else:
             return profile
 
-    @functools.lru_cache
     def get_unit_name(self) -> str | None:
         if profile := self.get_profile():
-            try:
-                with WialonSession(token=profile.token) as session:
+            with WialonSession(token=profile.token) as session:
+                try:
                     response = session.wialon_api.core_search_item(
                         **{"id": self.unit_id, "flags": 1}
                     )
-            except WialonAPIError as e:
-                logger.exception(e)
-            else:
-                return response.get("item", {}).get("nm")
+                except WialonAPIError as error:
+                    logger.exception(error)
+                    return None
+                else:
+                    return response.get("item", {}).get("nm")

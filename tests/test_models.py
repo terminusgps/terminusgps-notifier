@@ -48,41 +48,18 @@ def test_profile_update_messages_count_and_save(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_profile_has_available_messages(profile):
-    # Count: 499; Limit: 500 = True
-    profile.messages_count = 499
-    profile.messages_limit = 500
+@pytest.mark.parametrize(
+    "messages_count,messages_limit,result",
+    [(499, 500, True), (500, 500, False), (501, 500, False), (0, 0, False)],
+)
+def test_profile_has_available_messages(
+    messages_count, messages_limit, result, profile
+):
+    profile.messages_count = messages_count
+    profile.messages_limit = messages_limit
     profile.save(update_fields=["messages_count", "messages_limit"])
     profile.refresh_from_db()
-    assert profile.has_available_messages()
-
-    # Count: 500; Limit: 500 = False
-    profile.messages_count = 500
-    profile.messages_limit = 500
-    profile.save(update_fields=["messages_count", "messages_limit"])
-    profile.refresh_from_db()
-    assert not profile.has_available_messages()
-
-    # Count: 501; Limit: 500 = False
-    profile.messages_count = 501
-    profile.messages_limit = 500
-    profile.save(update_fields=["messages_count", "messages_limit"])
-    profile.refresh_from_db()
-    assert not profile.has_available_messages()
-
-    # Count: -1; Limit: 500 = False
-    profile.messages_count = -1
-    profile.messages_count = 500
-    profile.save(update_fields=["messages_count", "messages_limit"])
-    profile.refresh_from_db()
-    assert not profile.has_available_messages()
-
-    # Count: 0; Limit: 0 = False
-    profile.messages_count = 0
-    profile.messages_limit = 0
-    profile.save(update_fields=["messages_count", "messages_limit"])
-    profile.refresh_from_db()
-    assert not profile.has_available_messages()
+    assert profile.has_available_messages() == result
 
 
 @pytest.mark.django_db(transaction=True)

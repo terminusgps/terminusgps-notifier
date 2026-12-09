@@ -137,6 +137,11 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
         response = send_notifications(method, phones, dispatchers)
         if response.status_code == 200:
             profile.update_messages_count_and_save(len(phones))
+            logger.debug(
+                "Successfully dispatched %s messages to #%s",
+                len(phones),
+                unit_id,
+            )
         return response
     else:
         logger.debug("No valid phones found for #%s", unit_id)

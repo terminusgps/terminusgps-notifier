@@ -10,11 +10,7 @@ from terminusgps_notifier.wialon import WialonSession
 
 from .models import Profile
 
-__all__ = [
-    "htmx_template",
-    "active_subscription_required",
-    "persistent_wialon_session",
-]
+__all__ = ["htmx_template", "persistent_wialon_session"]
 
 
 class HtmxHttpRequest(HttpRequest):
@@ -36,24 +32,6 @@ def wialon_session_is_valid(sid: str | None = None) -> bool:
         raise
     else:
         return True
-
-
-def active_subscription_required(view_func=None):
-
-    def outer_wrapper(view_func):
-        @functools.wraps(view_func)
-        def inner_wrapper(request, *args, **kwargs) -> HttpResponse:
-            # TODO: Check Authorizenet subscription
-            msg = "You need to subscribe to do that."
-            messages.warning(request, msg)
-            return redirect("terminusgps_notifier:dashboard")
-
-        return inner_wrapper
-
-    if view_func is None:
-        return outer_wrapper
-    else:
-        return outer_wrapper(view_func)
 
 
 def persistent_wialon_session(view_func=None):

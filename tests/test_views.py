@@ -1,6 +1,7 @@
 from unittest.mock import patch
 
 import pytest
+from django.http import HttpResponse
 from django.test import Client
 
 from terminusgps_notifier.models import Profile
@@ -8,11 +9,19 @@ from terminusgps_notifier.models import Profile
 
 @pytest.fixture
 def client():
+    """Creates a test HTTP client."""
     return Client()
 
 
 @pytest.fixture
 def profile(django_user_model):
+    """
+    Creates a test user and profile.
+
+    Username: 'testuser'
+    Password: 'super_secure_password1!'
+
+    """
     user = django_user_model.objects.create_user(
         username="testuser", password="super_secure_password1!"
     )
@@ -20,11 +29,13 @@ def profile(django_user_model):
 
 
 def test_command_invalid_data_returns_400(client):
+    """Fails if 400 wasn't returned for invalid form data."""
     response = client.post("/v3/command/1/")
     assert response.status_code == 400
 
 
-def test_command_valid_data_returns_200(client):
+def test_command_success(client):
+    """Fails if a command wasn't successfully queued."""
     response = client.post(
         "/v3/command/1/",
         data={
@@ -39,6 +50,7 @@ def test_command_valid_data_returns_200(client):
 
 @pytest.mark.django_db(transaction=True)
 def test_command_no_profile_returns_404(client, profile):
+    """Fails if 404 wasn't returned for a non-existent profile."""
     response = client.post(
         "/v3/command/1/",
         data={
@@ -52,7 +64,8 @@ def test_command_no_profile_returns_404(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_no_token_returns_403(client, profile):
+def test_command_no_token_returns_403(client, profile):
+    """Fails if 403 wasn't returned for a profile without a Wialon API token."""
     profile.token = None
     profile.save()
     profile.refresh_from_db()
@@ -69,11 +82,13 @@ def test_no_token_returns_403(client, profile):
 
 
 def test_notify_invalid_method_returns_404(client):
+    """Fails if 404 wasn't returned for an invalid method."""
     response = client.post("/v3/notify/not_a_method/")
     assert response.status_code == 404
 
 
 def test_notify_invalid_form_returns_400(client):
+    """Fails if 400 wasn't returned for invalid form data."""
     response = client.post(
         "/v3/notify/sms/", data={"user_id": 1, "unit_id": 12345678}
     )
@@ -82,6 +97,7 @@ def test_notify_invalid_form_returns_400(client):
 
 @pytest.mark.django_db(transaction=True)
 def test_notify_no_profile_returns_404(client, profile):
+    """Fails if 404 wasn't returned for a non-existent profile."""
     response = client.post(
         "/v3/notify/sms/",
         data={
@@ -96,6 +112,7 @@ def test_notify_no_profile_returns_404(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_notify_invalid_subscription_returns_400(client, profile):
+    """Fails if 400 wasn't returned for a profile with an inactive subscription."""
     with patch.object(Profile, "has_active_subscription", return_value=False):
         response = client.post(
             "/v3/notify/sms/",
@@ -111,6 +128,7 @@ def test_notify_invalid_subscription_returns_400(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_notify_max_messages_returns_400(client, profile):
+    """Fails if 400 wasn't returned for a profile with maxxed messages."""
     profile.messages_count = 500
     profile.save(update_fields=["messages_count"])
     response = client.post(
@@ -127,6 +145,7 @@ def test_notify_max_messages_returns_400(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_notify_no_phones_found_returns_204(client, profile):
+    """Fails if 204 wasn't returned for a unit with no destination phone numbers."""
     with patch.object(
         Profile, "get_wialon_destination_phone_numbers", return_value=[]
     ):
@@ -140,3 +159,212 @@ def test_notify_no_phones_found_returns_204(client, profile):
             },
         )
         assert response.status_code == 204
+
+
+@pytest.mark.django_db(transaction=True)
+def test_notify_success(client, profile):
+    """Fails if two notifications were not successfully dispatched."""
+    with (
+        patch.object(
+            Profile,
+            "get_wialon_destination_phone_numbers",
+            return_value=["+15555555555", "+15555555555"],
+        ),
+        patch(
+            "terminusgps_notifier.views.send_notifications",
+            return_value=HttpResponse(status=200),
+        ) as mock_send,
+    ):
+        response = client.post(
+            "/v3/notify/sms/",
+            data={
+                "user_id": profile.user.pk,
+                "unit_id": 12345678,
+                "message": "test",
+                "msg_time_int": 0,
+            },
+        )
+        assert response.status_code == 200
+        mock_send.assert_called_once()
+        profile.refresh_from_db()
+        assert profile.messages_count == 2
+
+
+@pytest.mark.django_db(transaction=True)
+def test_register_non_post_gets_empty_form(client):
+    response = client.get(
+        "/register/",
+        data={
+            "email": "testuser@domain.com",
+            "username": "testuser",
+            "password1": "super_secure_password1!",
+            "password2": "super_secure_password1!",
+        },
+    )
+    assert response.context_data["form"]["email"].value() is None
+    assert response.context_data["form"]["username"].value() is None
+    assert response.context_data["form"]["password1"].value() is None
+    assert response.context_data["form"]["password2"].value() is None
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("username", ["testuser_0", "testuser_1"])
+def test_register_success(client, django_user_model, username):
+    response = client.post(
+        "/register/",
+        data={
+            "first_name": "test",
+            "last_name": "user",
+            "username": username,
+            "email": "testuser@domain.com",
+            "password1": "super_secure_password1!",
+            "password2": "super_secure_password1!",
+        },
+    )
+    assert response.status_code == 302
+    assert django_user_model.objects.get(username=username)
+
+
+def test_health_check_response(client):
+    """Fails if 200 wasn't returned by the health check."""
+    response = client.get("/v3/health/")
+    assert response.status_code == 200
+
+
+def test_wialon_login_url(client):
+    """Fails if the Wialon login endpoint doesn't redirect to the correct webpage with query parameters."""
+    response = client.get("/wialon/login/?access_type=-1&duration=0")
+    assert response.status_code == 301
+    url, query = response.url.split("?")
+    assert "https://hosting.terminusgps.com/login.html" == url
+    assert "access_type" in query
+    assert "duration" in query
+
+
+@pytest.mark.parametrize(
+    "headers,template_name",
+    [
+        ({}, "terminusgps_notifier/home.html"),
+        ({"HX-Request": "true"}, "terminusgps_notifier/home.html#main"),
+        (
+            {"HX-Request": "true", "HX-Boosted": "true"},
+            "terminusgps_notifier/home.html",
+        ),
+        (
+            {"HX-Request": "true", "HX-Boosted": "false"},
+            "terminusgps_notifier/home.html#main",
+        ),
+    ],
+)
+def test_home_template(client, headers, template_name):
+    """Fails if the view doesn't return 200 or used an unexpected template."""
+    response = client.get("/", headers=headers)
+    assert response.status_code == 200
+    assert response.template_name == template_name
+
+
+@pytest.mark.parametrize(
+    "headers,template_name",
+    [
+        ({}, "terminusgps_notifier/contact.html"),
+        ({"HX-Request": "true"}, "terminusgps_notifier/contact.html#main"),
+        (
+            {"HX-Request": "true", "HX-Boosted": "true"},
+            "terminusgps_notifier/contact.html",
+        ),
+        (
+            {"HX-Request": "true", "HX-Boosted": "false"},
+            "terminusgps_notifier/contact.html#main",
+        ),
+    ],
+)
+def test_contact_template(client, headers, template_name):
+    """Fails if the view doesn't return 200 or used an unexpected template."""
+    response = client.get("/contact/", headers=headers)
+    assert response.status_code == 200
+    assert response.template_name == template_name
+
+
+@pytest.mark.parametrize(
+    "headers,template_name",
+    [
+        ({}, "terminusgps_notifier/terms.html"),
+        ({"HX-Request": "true"}, "terminusgps_notifier/terms.html#main"),
+        (
+            {"HX-Request": "true", "HX-Boosted": "true"},
+            "terminusgps_notifier/terms.html",
+        ),
+        (
+            {"HX-Request": "true", "HX-Boosted": "false"},
+            "terminusgps_notifier/terms.html#main",
+        ),
+    ],
+)
+def test_terms_template(client, headers, template_name):
+    """Fails if the view doesn't return 200 or used an unexpected template."""
+    response = client.get("/terms/", headers=headers)
+    assert response.status_code == 200
+    assert response.template_name == template_name
+
+
+@pytest.mark.parametrize(
+    "headers,template_name",
+    [
+        ({}, "terminusgps_notifier/privacy.html"),
+        ({"HX-Request": "true"}, "terminusgps_notifier/privacy.html#main"),
+        (
+            {"HX-Request": "true", "HX-Boosted": "true"},
+            "terminusgps_notifier/privacy.html",
+        ),
+        (
+            {"HX-Request": "true", "HX-Boosted": "false"},
+            "terminusgps_notifier/privacy.html#main",
+        ),
+    ],
+)
+def test_privacy_template(client, headers, template_name):
+    """Fails if the view doesn't return 200 or used an unexpected template."""
+    response = client.get("/privacy/", headers=headers)
+    assert response.status_code == 200
+    assert response.template_name == template_name
+
+
+def test_source_code_url(client):
+    """Fails if the source code endpoint doesn't redirect to the correct webpage."""
+    response = client.get("/source/")
+    assert response.status_code == 301
+    assert (
+        response.url == "https://github.com/terminusgps/terminusgps-notifier"
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dashboard_non_existent_profile(client, django_user_model):
+    """Fails if a new profile wasn't created for the test user."""
+    user = django_user_model.objects.create_user(
+        username="testuser_0", password="super_secure_password1!"
+    )
+    client.force_login(user)
+    response = client.get("/dashboard/")
+    assert response.status_code == 200
+    assert Profile.objects.get(user=user)
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dashboard_access_token_saved_to_profile(client, profile):
+    """Fails if a new access token wasn't saved to the profile."""
+    client.force_login(profile.user)
+    assert not profile.token
+    client.get("/dashboard/", query_string={"access_token": "abc123"})
+    profile.refresh_from_db()
+    assert profile.token == "abc123"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dashboard_context(client, profile):
+    """Fails if any expected context variables were missing from the response."""
+    client.force_login(profile.user)
+    response = client.get("/dashboard/")
+    assert response.context_data["profile"] == profile
+    assert response.context_data["subscribed"]
+    assert "/dashboard/" in response.context_data["wialon_redirect_uri"]

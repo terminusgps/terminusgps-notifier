@@ -23,11 +23,11 @@ def get_wialon_api_token_from_user(user: AbstractBaseUser) -> str | None:
 
 
 def wialon_session_is_valid(sid: str | None = None) -> bool:
+    session = WialonSession(sid=sid)
     try:
-        session = WialonSession(sid=sid)
         session.wialon_api.avl_evts()
     except wialon.api.WialonError as error:
-        if error._code == 1:
+        if error._code in (1, 1003):  # Invalid session/too many requests
             return False
         raise
     else:
@@ -40,16 +40,16 @@ def persistent_wialon_session(view_func=None):
         @functools.wraps(view_func)
         def inner_wrapper(request, *args, **kwargs) -> HttpResponse:
             sid = request.session.pop("wialon_sid", None)
-            token = get_wialon_api_token_from_user(request.user)
             if wialon_session_is_valid(sid):
                 # Resume Wialon API session
                 request.session["wialon_sid"] = sid
-            elif token:
+            elif token := get_wialon_api_token_from_user(request.user):
                 # Refresh Wialon API session
                 session = WialonSession(sid=None)
                 session.token_login(token=token)
                 request.session["wialon_sid"] = session.id
             else:
+                # No token saved for profile
                 msg = "You need to connect your Wialon account to do that."
                 messages.error(request, msg)
                 return redirect("terminusgps_notifier:dashboard")
@@ -65,8 +65,8 @@ def persistent_wialon_session(view_func=None):
 
 def htmx_template(template_name: str):
     def request_is_htmx(request: HttpRequest) -> bool:
-        hx_request = bool(request.headers.get("HX-Request"))
-        hx_boosted = bool(request.headers.get("HX-Boosted"))
+        hx_request = request.headers.get("HX-Request", "false") == "true"
+        hx_boosted = request.headers.get("HX-Boosted", "false") == "true"
         return hx_request and not hx_boosted
 
     def outer_wrapper(view_func):

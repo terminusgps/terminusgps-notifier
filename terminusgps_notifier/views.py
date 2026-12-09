@@ -323,10 +323,9 @@ def dashboard(request: HtmxHttpRequest) -> HttpResponse:
 def detail_notifications(
     request: HtmxHttpRequest, resource_id: str, notification_id: str
 ) -> HttpResponse:
-    wialon_sid = request.session["wialon_sid"]
     try:
         response = get_notifications(
-            wialon_sid, resource_id, [notification_id]
+            request.session["wialon_sid"], resource_id, [notification_id]
         )
     except WialonAPIError as error:
         logger.exception(error)

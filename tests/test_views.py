@@ -355,7 +355,7 @@ def test_dashboard_access_token_saved_to_profile(client, profile):
     """Fails if a new access token wasn't saved to the profile."""
     client.force_login(profile.user)
     assert not profile.token
-    client.get("/dashboard/", query_string={"access_token": "abc123"})
+    client.get("/dashboard/", query_params={"access_token": "abc123"})
     profile.refresh_from_db()
     assert profile.token == "abc123"
 

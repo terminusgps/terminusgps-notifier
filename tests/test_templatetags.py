@@ -9,10 +9,8 @@ def test_timestamp_to_datetime():
         1970, 1, 1, 0, 0, 0, tzinfo=datetime.timezone.utc
     )
     assert date_utils.timestamp_to_datetime(0) == expected
-    expected = datetime.datetime(
-        1970, 1, 1, 0, 0, 1, tzinfo=datetime.timezone.utc
-    )
-    assert date_utils.timestamp_to_datetime(1) == expected
+    expected = datetime.datetime.now(tz=datetime.timezone.utc)
+    assert date_utils.timestamp_to_datetime(expected.timestamp()) == expected
 
 
 def test_pennies_to_dollars():

@@ -1,7 +1,9 @@
 import logging
 
 from django.contrib.auth import get_user_model
+from django.contrib.auth.models import AbstractBaseUser
 from django.db import models
+from django.shortcuts import get_object_or_404
 from django.utils import timezone
 from django.utils.translation import gettext_lazy as _
 from encrypted_field import EncryptedField
@@ -9,6 +11,11 @@ from encrypted_field import EncryptedField
 from terminusgps_notifier.wialon import get_phones
 
 logger = logging.getLogger(__name__)
+
+
+def get_wialon_api_token_from_user(user: AbstractBaseUser) -> str | None:
+    profile = get_object_or_404(Profile, user=user)
+    return profile.token
 
 
 class Profile(models.Model):

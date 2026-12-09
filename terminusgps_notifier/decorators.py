@@ -1,37 +1,17 @@
 import functools
 
-import wialon.api
 from django.contrib import messages
-from django.contrib.auth.models import AbstractBaseUser
 from django.http import HttpRequest, HttpResponse
-from django.shortcuts import get_object_or_404, redirect
+from django.shortcuts import redirect
 
-from terminusgps_notifier.wialon import WialonSession
-
-from .models import Profile
+from terminusgps_notifier.models import get_wialon_api_token_from_user
+from terminusgps_notifier.wialon import WialonSession, wialon_session_is_valid
 
 __all__ = ["htmx_template", "persistent_wialon_session"]
 
 
 class HtmxHttpRequest(HttpRequest):
     template_name: str
-
-
-def get_wialon_api_token_from_user(user: AbstractBaseUser) -> str | None:
-    profile = get_object_or_404(Profile, user=user)
-    return profile.token
-
-
-def wialon_session_is_valid(sid: str | None = None) -> bool:
-    session = WialonSession(sid=sid)
-    try:
-        session.wialon_api.avl_evts()
-    except wialon.api.WialonError as error:
-        if error._code in (1, 1003):  # Invalid session/too many requests
-            return False
-        raise
-    else:
-        return True
 
 
 def persistent_wialon_session(view_func=None):

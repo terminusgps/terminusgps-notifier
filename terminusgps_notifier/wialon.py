@@ -11,6 +11,10 @@ from django.utils.translation import gettext_lazy as _
 logger = logging.getLogger(__name__)
 
 
+class NoTokenProvidedError(Exception):
+    """Raised when a Wialon API token was expected but not provided."""
+
+
 class WialonAPIError(Exception):
     """Raised when a Wialon API call fails."""
 
@@ -43,11 +47,11 @@ class WialonSession:
         sid: str | None = None,
         token: str | None = None,
     ) -> None:
-        self._uid = None
         self._wialon_api = Wialon(scheme=scheme, host=host, port=port, sid=sid)
-        self._token = token if token else os.getenv("WIALON_TOKEN")
-        self._username = None
+        self._token = token or os.getenv("WIALON_TOKEN")
         self._gis_sid = None
+        self._uid = None
+        self._username = None
 
     def __str__(self) -> str:
         return f"Session #{self.id}"
@@ -58,7 +62,7 @@ class WialonSession:
     def __enter__(self) -> "WialonSession":
         if not self.id:
             if not self._token:
-                raise WialonAPIError("No token provided")
+                raise NoTokenProvidedError
             self.token_login(token=self._token)
         return self
 
@@ -79,8 +83,10 @@ class WialonSession:
         if sid := self.wialon_api.sid:
             response = self.wialon_api.core_logout({})
             if not int(response.get("error")) == 0:
-                raise WialonAPIError(
-                    f"Failed to logout of the Wialon API session #{sid}"
+                logger.error(
+                    "Failed to logout of session #%s: '%s'",
+                    sid,
+                    response.get("message"),
                 )
             self.wialon_api.sid = None
 
@@ -103,6 +109,18 @@ class WialonSession:
     @property
     def id(self) -> str | None:
         return self.wialon_api.sid
+
+
+def wialon_session_is_valid(sid: str | None = None) -> bool:
+    session = WialonSession(sid=sid)
+    try:
+        session.wialon_api.avl_evts()
+    except wialon.api.WialonError as error:
+        if error._code in (1, 1003):  # Invalid session/too many requests
+            return False
+        raise
+    else:
+        return True
 
 
 def generate_txt(user_id: int | None, message: str) -> str:

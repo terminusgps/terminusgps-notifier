@@ -101,6 +101,7 @@ dev = [
     "pytest-django[django]>=4.14.0",
     "sphinx-rtd-theme>=3.0.2",
     "sphinx>=8.2.3",
+    "pytest-cov>=7.1.0",
 ]
 docs = [
     "autoclasstoc>=1.7.0",

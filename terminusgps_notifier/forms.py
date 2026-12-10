@@ -93,18 +93,6 @@ class UserCreationForm(BaseUserCreationForm):
     )
 
 
-class SubscriptionCreationForm(forms.Form):
-    payment_id = forms.ChoiceField(choices=[], label=_("Payment Method"))
-    address_id = forms.ChoiceField(choices=[], label=_("Shipping Address"))
-
-    def __init__(
-        self, payment_choices, address_choices, *args, **kwargs
-    ) -> None:
-        super().__init__(*args, **kwargs)
-        self.fields["payment_id"].choices = payment_choices
-        self.fields["address_id"].choices = address_choices
-
-
 class CommandExecutionForm(forms.Form):
     user_id = forms.IntegerField()
     command = forms.CharField()

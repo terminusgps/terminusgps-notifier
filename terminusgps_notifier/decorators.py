@@ -26,7 +26,7 @@ def persistent_wialon_session(view_func=None):
             elif token := get_wialon_api_token_from_user(request.user):
                 # Refresh Wialon API session
                 session = WialonSession(sid=None)
-                session.token_login(token=token)
+                session.login(token=token)
                 request.session["wialon_sid"] = session.id
             else:
                 # No token saved for profile

@@ -57,20 +57,20 @@ class WialonSession:
         return f"Session #{self.id}"
 
     def __repr__(self) -> str:
-        return f"{self.__class__}(sid={self.id})"
+        return f"WialonSession(sid={self.id})"
 
     def __enter__(self) -> "WialonSession":
         if not self.id:
             if not self._token:
                 raise NoTokenProvidedError
-            self.token_login(token=self._token)
+            self.login(token=self._token)
         return self
 
     def __exit__(self, *args, **kwargs) -> None:
         if self.id:
             self.logout()
 
-    def token_login(self, token: str) -> None:
+    def login(self, token: str) -> None:
         response = self.wialon_api.token_login(
             **{"token": token, "flags": 0x1}
         )

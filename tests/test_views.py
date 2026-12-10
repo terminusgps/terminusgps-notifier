@@ -1,10 +1,12 @@
 from unittest.mock import patch
 
 import pytest
+import wialon.api
 from django.http import HttpResponse
 from django.test import Client
 
 from terminusgps_notifier.models import Profile
+from terminusgps_notifier.wialon import WialonAPIError
 
 
 @pytest.fixture
@@ -34,18 +36,87 @@ def test_command_invalid_data_returns_400(client):
     assert response.status_code == 400
 
 
-def test_command_success(client):
-    """Fails if a command wasn't successfully queued."""
+def test_command_dry_run(client, django_user_model):
+    assert django_user_model.objects.count() == 0
     response = client.post(
         "/v3/command/1/",
-        data={
-            "dry_run": True,
-            "user_id": 1,
-            "msg_time_int": 0,
-            "command": "test",
-        },
+        data={"user_id": 1, "command": "test", "dry_run": True},
     )
     assert response.status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_command_success(client, profile):
+    """Fails if a command wasn't successfully queued."""
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            wialon.api.Wialon, "unit_exec_cmd", create=True, return_value={}
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        profile.set_wialon_api_token_and_save("abc123")
+        response = client.post(
+            "/v3/command/1/",
+            data={
+                "user_id": profile.user.pk,
+                "command": "test",
+                "dry_run": False,
+            },
+        )
+        assert response.status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+def test_command_wialonapierror(client, profile):
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "unit_exec_cmd",
+            create=True,
+            side_effect=WialonAPIError("Unknown error"),
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        profile.set_wialon_api_token_and_save("abc123")
+        response = client.post(
+            "/v3/command/1/",
+            data={
+                "user_id": profile.user.pk,
+                "command": "test",
+                "dry_run": False,
+            },
+        )
+        assert response.status_code == 500
 
 
 @pytest.mark.django_db(transaction=True)

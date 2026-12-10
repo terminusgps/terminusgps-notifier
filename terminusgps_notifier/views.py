@@ -349,18 +349,32 @@ def detail_notifications(
 @persistent_wialon_session
 @htmx_template("terminusgps_notifier/list_resources.html")
 def list_resources(request: HtmxHttpRequest) -> HttpResponse:
-    wialon_sid = request.session["wialon_sid"]
-    force_refresh = request.GET.get("refresh") == "on"
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_resources(wialon_sid, force_refresh)
+        response = session.wialon_api.core_search_items(
+            **{
+                "spec": {
+                    "itemsType": "avl_resource",
+                    "propName": "sys_name",
+                    "propValueMask": "*",
+                    "propType": "property",
+                    "sortType": "sys_name",
+                },
+                "force": int(request.GET.get("refresh") == "on"),
+                "from": 0,
+                "to": 0,
+                "flags": 1,
+            }
+        )
     except WialonAPIError as error:
         logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
         object_list = response["items"]
-    context = {"object_list": object_list}
-    return TemplateResponse(request, request.template_name, context)
+    return TemplateResponse(
+        request, request.template_name, {"object_list": object_list}
+    )
 
 
 @login_required
@@ -370,18 +384,32 @@ def list_resources(request: HtmxHttpRequest) -> HttpResponse:
 @persistent_wialon_session
 @htmx_template("terminusgps_notifier/select_resources.html")
 def select_resources(request: HtmxHttpRequest) -> HttpResponse:
-    wialon_sid = request.session["wialon_sid"]
-    force_refresh = request.GET.get("refresh") == "on"
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_resources(wialon_sid, force_refresh)
+        response = session.wialon_api.core_search_items(
+            **{
+                "spec": {
+                    "itemsType": "avl_resource",
+                    "propName": "sys_name",
+                    "propValueMask": "*",
+                    "propType": "property",
+                    "sortType": "sys_name",
+                },
+                "force": int(request.GET.get("refresh") == "on"),
+                "from": 0,
+                "to": 0,
+                "flags": 1,
+            }
+        )
     except WialonAPIError as error:
         logger.exception(error)
         messages.error(request, error)
         object_list = []
     else:
         object_list = response["items"]
-    context = {"object_list": object_list}
-    return TemplateResponse(request, request.template_name, context)
+    return TemplateResponse(
+        request, request.template_name, {"object_list": object_list}
+    )
 
 
 @login_required

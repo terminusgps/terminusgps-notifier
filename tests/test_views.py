@@ -37,6 +37,7 @@ def test_command_invalid_data_returns_400(client):
 
 
 def test_command_dry_run(client, django_user_model):
+    """Fails if 200 wasn't returned for a command dry run."""
     assert django_user_model.objects.count() == 0
     response = client.post(
         "/v3/command/1/",
@@ -83,6 +84,7 @@ def test_command_success(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_command_wialonapierror(client, profile):
+    """Fails if 500 wasn't returned after an unexpected Wialon API error."""
     with (
         patch.object(
             wialon.api.Wialon,
@@ -263,6 +265,7 @@ def test_notify_success(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_register_non_post_gets_empty_form(client):
+    """Fails if a non-POST request gets a bound form."""
     response = client.get(
         "/register/",
         data={
@@ -281,6 +284,7 @@ def test_register_non_post_gets_empty_form(client):
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("username", ["testuser_0", "testuser_1"])
 def test_register_success(client, django_user_model, username):
+    """Fails if 302 wasn't returned after successfully registering a new account."""
     response = client.post(
         "/register/",
         data={

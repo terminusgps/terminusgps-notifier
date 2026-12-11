@@ -25,12 +25,8 @@ def profile(django_user_model):
 
 
 @pytest.fixture
-def factory():
-    return RequestFactory()
-
-
-@pytest.fixture
-def http_request(factory):
+def http_request():
+    factory = RequestFactory()
     request = factory.get("/")
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
@@ -40,22 +36,22 @@ def http_request(factory):
 
 
 def test_persistent_wialon_session_valid_session_continued(http_request):
-    func = Mock(return_value=HttpResponse(status=200))
-    decorated_func = persistent_wialon_session(func)
+    mock_func = Mock(return_value=HttpResponse(status=200))
+    test_func = persistent_wialon_session(mock_func)
     with patch.object(
         terminusgps_notifier.decorators,
         "wialon_session_is_valid",
         return_value=True,
     ):
-        response = decorated_func(http_request)
+        response = test_func(http_request)
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == "abc123"
-    func.assert_called_once_with(http_request)
+    mock_func.assert_called_once_with(http_request)
 
 
 def test_persistent_wialon_session_invalid_session_refreshed(http_request):
-    func = Mock(return_value=HttpResponse(status=200))
-    decorated_func = persistent_wialon_session(func)
+    mock_func = Mock(return_value=HttpResponse(status=200))
+    test_func = persistent_wialon_session(mock_func)
     with (
         patch.object(
             terminusgps_notifier.decorators,
@@ -78,17 +74,17 @@ def test_persistent_wialon_session_invalid_session_refreshed(http_request):
             },
         ),
     ):
-        response = decorated_func(http_request)
+        response = test_func(http_request)
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == "def456"
-    func.assert_called_once_with(http_request)
+    mock_func.assert_called_once_with(http_request)
 
 
 def test_persistent_wialon_session_invalid_session_no_token_redirects(
     http_request,
 ):
-    func = Mock(return_value=HttpResponse(status=200))
-    decorated_func = persistent_wialon_session(func)
+    mock_func = Mock(return_value=HttpResponse(status=200))
+    test_func = persistent_wialon_session(mock_func)
     with (
         patch.object(
             terminusgps_notifier.decorators,
@@ -101,7 +97,7 @@ def test_persistent_wialon_session_invalid_session_no_token_redirects(
             return_value=None,
         ),
     ):
-        response = decorated_func(http_request)
+        response = test_func(http_request)
     assert response.status_code == 302
     assert not http_request.session.get("wialon_sid")
 

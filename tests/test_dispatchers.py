@@ -1,3 +1,5 @@
+from unittest.mock import patch
+
 import pytest
 from django.http.response import async_to_sync
 
@@ -9,7 +11,7 @@ from terminusgps_notifier.dispatchers import (
 from terminusgps_notifier.forms import NotificationDispatchForm
 
 
-def test_render_message():
+def test_dummy_render_message():
     form = NotificationDispatchForm(
         data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
     )
@@ -19,6 +21,84 @@ def test_render_message():
         "terminusgps_notifier/message_sms.txt"
     )
     assert result.strip() == "[Dec. 31, 1969, 6 p.m.] test"
+
+
+def test_dummy_invalid_form_raises_valueerror():
+    form = NotificationDispatchForm()
+    assert not form.is_valid()
+    with pytest.raises(ValueError):
+        DummyNotificationDispatcher(form)
+
+
+def test_dummy_send_voice():
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    with patch.object(
+        DummyNotificationDispatcher, "render_message", return_value=None
+    ) as mock_render_message:
+        dispatcher = DummyNotificationDispatcher(form)
+        async_to_sync(dispatcher.send_voice)("+15555555555", dry_run=True)
+        mock_render_message.assert_called_once()
+
+
+def test_dummy_send_sms():
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    with patch.object(
+        DummyNotificationDispatcher, "render_message", return_value=None
+    ) as mock_render_message:
+        dispatcher = DummyNotificationDispatcher(form)
+        async_to_sync(dispatcher.send_sms)("+15555555555", dry_run=True)
+        mock_render_message.assert_called_once()
+
+
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_dummy_send_notification_success(method):
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    with (
+        patch.object(
+            DummyNotificationDispatcher, "send_voice", return_value=None
+        ) as mock_send_voice,
+        patch.object(
+            DummyNotificationDispatcher, "send_sms", return_value=None
+        ) as mock_send_sms,
+    ):
+        dispatcher = DummyNotificationDispatcher(form)
+        async_to_sync(dispatcher.send_notification)("+15555555555", method)
+        if method == "sms":
+            mock_send_sms.assert_called_once()
+            mock_send_voice.assert_not_called()
+        else:
+            mock_send_voice.assert_called_once()
+            mock_send_sms.assert_not_called()
+
+
+@pytest.mark.parametrize("method", ["", "not_a_method"])
+def test_dummy_send_notification_invalid_method(method):
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    with (
+        patch.object(
+            DummyNotificationDispatcher, "send_voice", return_value=None
+        ) as mock_send_voice,
+        patch.object(
+            DummyNotificationDispatcher, "send_sms", return_value=None
+        ) as mock_send_sms,
+    ):
+        dispatcher = DummyNotificationDispatcher(form)
+        with pytest.raises(ValueError):
+            async_to_sync(dispatcher.send_notification)("+15555555555", method)
+        mock_send_voice.assert_not_called()
+        mock_send_sms.assert_not_called()
 
 
 @pytest.mark.dispatchers(name="aws")

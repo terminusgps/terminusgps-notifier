@@ -231,6 +231,7 @@ class GeofenceTriggerForm(forms.Form):
         choices=WialonSensorType.choices,
         help_text=_("Select a sensor type."),
         label=_("Sensor type"),
+        required=False,
     )
     sensor_name_mask = forms.CharField(
         help_text=_("Provide a wildcard-based sensor name mask."),

@@ -6,17 +6,21 @@ import pytest
 import wialon
 from django.core.exceptions import ValidationError
 
+import terminusgps_notifier.wialon
 from terminusgps_notifier.wialon import (
     NoTokenProvidedError,
     WialonAPIError,
     WialonSession,
     clean_phones,
+    create_notification,
     generate_act,
     generate_txt,
     get_cfield_phone_numbers,
     get_driver_phone_numbers,
+    get_notifications,
     get_phone_numbers_by_id,
     get_phones,
+    get_unit,
     validate_e164_phone_number,
     wialon_session_is_valid,
 )
@@ -353,3 +357,153 @@ def test_get_phones_no_token(monkeypatch):
     monkeypatch.setenv("WIALON_TOKEN", "")
     result = get_phones(token=None, unit_id=1)
     assert len(result) == 0
+
+
+def test_get_phones_wialonapierror():
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            terminusgps_notifier.wialon,
+            "get_phone_numbers_by_id",
+            side_effect=WialonAPIError("Unknown error"),
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        result = get_phones(token="abc123", unit_id=1)
+        assert len(result) == 0
+
+
+def test_get_phones_success():
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            terminusgps_notifier.wialon,
+            "get_phone_numbers_by_id",
+            return_value=["+11111111111", "+12222222222"],
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        result = get_phones(token="abc123", unit_id=1)
+        assert len(result) == 2
+        assert result[0] == "+11111111111"
+        assert result[1] == "+12222222222"
+
+
+@pytest.mark.parametrize("ids", [None, ["1"], ["1", "2", "3"]])
+def test_get_notifications(ids):
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "resource_get_notification_data",
+            create=True,
+            return_value={},
+        ) as mock_get_notification_data,
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        get_notifications("abc123", "1", ids)
+    if ids is None:
+        mock_get_notification_data.assert_called_once_with(**{"itemId": "1"})
+    else:
+        mock_get_notification_data.assert_called_once_with(
+            **{"itemId": "1", "col": ids}
+        )
+
+
+def test_create_notification():
+    expected_kwargs = {"callMode": "create", "id": 0}
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            wialon.api.Wialon,
+            "resource_update_notification",
+            create=True,
+            return_value={},
+        ) as mock_update_notification,
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        create_notification("abc123", expected_kwargs)
+    mock_update_notification.assert_called_once_with(**expected_kwargs)
+
+
+def test_get_unit():
+    expected_kwargs = {"id": 1, "flags": 1}
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "token_login",
+            return_value={
+                "eid": "sid",
+                "au": "testuser",
+                "user": {"id": 1},
+                "gis_sid": "gis_sid",
+            },
+        ),
+        patch.object(
+            wialon.api.Wialon, "core_search_item", create=True, return_value={}
+        ) as mock_search_item,
+        patch.object(
+            wialon.api.Wialon,
+            "core_logout",
+            create=True,
+            return_value={"error": 0},
+        ),
+    ):
+        get_unit("abc123", 1)
+    mock_search_item.assert_called_once_with(**expected_kwargs)

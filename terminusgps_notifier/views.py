@@ -435,28 +435,6 @@ def select_geofences(
     )
 
 
-@login_required
-@require_GET
-@persistent_wialon_session
-@cache_control(private=True)
-@htmx_template("terminusgps_notifier/list_notifications.html")
-def list_notifications(
-    request: HtmxHttpRequest, resource_id: str
-) -> HttpResponse:
-    try:
-        response = get_notifications(
-            request.session["wialon_sid"], resource_id
-        )
-    except WialonAPIError as error:
-        logger.exception(error)
-        messages.error(request, error)
-        object_list = []
-    else:
-        object_list = response["items"]
-    context = {"object_list": object_list}
-    return TemplateResponse(request, request.template_name, context)
-
-
 @vary_on_headers("HX-Request")
 @cache_page(60 * 5)
 @cache_control(private=True)

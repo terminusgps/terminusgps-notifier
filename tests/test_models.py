@@ -24,6 +24,12 @@ def dispatchlog(profile):
 
 
 @pytest.mark.django_db(transaction=True)
+def test_profile_str(profile):
+    """Fails if Profile.__str__() returns anything other than Profile.user.__str__()."""
+    assert str(profile) == str(profile.user)
+
+
+@pytest.mark.django_db(transaction=True)
 def test_profile_get_wialon_destination_phone_numbers_no_token(profile):
     phones = profile.get_wialon_destination_phone_numbers(12345678)
     assert len(phones) == 0
@@ -75,3 +81,16 @@ def test_profile_has_available_messages(
 @pytest.mark.django_db(transaction=True)
 def test_dispatchlog_get_profile(dispatchlog, profile):
     assert dispatchlog.get_profile() == profile
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dispatchlog_str(dispatchlog, profile):
+    assert str(dispatchlog) == f"DispatchLog #{dispatchlog.pk}"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_dispatchlog_profile_does_not_exist(dispatchlog):
+    dispatchlog.user_id = 0
+    dispatchlog.save(update_fields=["user_id"])
+    dispatchlog.refresh_from_db()
+    assert dispatchlog.get_profile() is None

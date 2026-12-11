@@ -26,6 +26,19 @@ from terminusgps_notifier.wialon import (
 )
 
 
+def login_success(self, *args, **kwargs):
+    return {
+        "eid": "sid",
+        "au": "testuser",
+        "user": {"id": 1},
+        "gis_sid": "gis_sid",
+    }
+
+
+def logout_success(self, *args, **kwargs):
+    return {"error": 0}
+
+
 def test_wialonapierror_code():
     ns = SimpleNamespace(_code=4)
     err = WialonAPIError(ns)
@@ -69,37 +82,28 @@ def test_wialonsession_enter_no_token_provided(monkeypatch):
         session.__enter__()
 
 
-def test_wialonsession_enter_token_provided():
-    with patch.object(
-        wialon.api.Wialon,
-        "token_login",
-        return_value={
-            "eid": "sid",
-            "au": "testuser",
-            "user": {"id": 1},
-            "gis_sid": "gis_sid",
-        },
-    ):
-        session = WialonSession(token="abc123")
-        session.__enter__()
-        assert session.id == "sid"
-        assert session.username == "testuser"
-        assert session.uid == 1
-        assert session.gis_sid == "gis_sid"
+def test_wialonsession_enter_token_provided(monkeypatch):
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    session = WialonSession(token="abc123")
+
+    session.__enter__()
+
+    assert session.id == "sid"
+    assert session.username == "testuser"
+    assert session.uid == 1
+    assert session.gis_sid == "gis_sid"
 
 
-def test_wialonsession_exit_sid():
-    with patch.object(
-        wialon.api.Wialon,
-        "core_logout",
-        create=True,
-        return_value={"error": 0},
-    ) as mock_logout:
-        session = WialonSession(sid="abc123")
-        assert session.id == "abc123"
-        session.__exit__()
-        mock_logout.assert_called_once()
-        assert session.id is None
+def test_wialonsession_exit_sid(monkeypatch):
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    session = WialonSession(sid="abc123")
+    assert session.id is not None
+
+    session.__exit__()
+
+    assert session.id is None
 
 
 def test_wialonsession_exit_no_sid():

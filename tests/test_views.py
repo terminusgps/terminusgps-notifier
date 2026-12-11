@@ -809,6 +809,7 @@ def test_detail_resources_wialonapierror(client, profile):
     ):
         response = client.get("/resources/1/details/")
     assert response.status_code == 200
+    assert "object" in response.context_data
     assert response.context_data["object"] is None
 
 
@@ -845,8 +846,9 @@ def test_select_units_empty_items_type(client, profile):
             return_value=True,
         ),
     ):
-        response = client.get("/units/select/?resource=1")
+        response = client.get("/units/select/", query_params={"resource": 1})
     assert response.status_code == 200
+    assert "object_list" in response.context_data
     mock_core_search_items.assert_called_once_with(
         **{
             "spec": {
@@ -862,3 +864,202 @@ def test_select_units_empty_items_type(client, profile):
             "flags": 1,
         }
     )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("items_type", ["avl_unit", "avl_unit_group"])
+def test_select_units_explicit_items_type(client, profile, items_type):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            return_value={
+                "items": [
+                    {"id": 1, "nm": "Unit/Group #1"},
+                    {"id": 2, "nm": "Unit/Group #2"},
+                ]
+            },
+        ) as mock_core_search_items,
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get(
+            "/units/select/",
+            query_params={"resource": 1, "items_type": items_type},
+        )
+    assert response.status_code == 200
+    assert "object_list" in response.context_data
+    mock_core_search_items.assert_called_once_with(
+        **{
+            "spec": {
+                "itemsType": items_type,
+                "propName": "sys_name,sys_billing_account_guid",
+                "propValueMask": "*,1",
+                "propType": "property,property",
+                "sortType": "sys_name",
+            },
+            "force": 0,
+            "from": 0,
+            "to": 0,
+            "flags": 1,
+        }
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("refresh", ["on", "off"])
+def test_select_units_refresh(client, profile, refresh):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            return_value={
+                "items": [
+                    {"id": 1, "nm": "Unit #1"},
+                    {"id": 2, "nm": "Unit #2"},
+                ]
+            },
+        ) as mock_core_search_items,
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get(
+            "/units/select/", query_params={"resource": 1, "refresh": refresh}
+        )
+    assert response.status_code == 200
+    assert "object_list" in response.context_data
+    mock_core_search_items.assert_called_once_with(
+        **{
+            "spec": {
+                "itemsType": "avl_unit",
+                "propName": "sys_name,sys_billing_account_guid",
+                "propValueMask": "*,1",
+                "propType": "property,property",
+                "sortType": "sys_name",
+            },
+            "force": int(refresh == "on"),
+            "from": 0,
+            "to": 0,
+            "flags": 1,
+        }
+    )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_select_units_wialonapierror(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            side_effect=WialonAPIError("Unknown error"),
+        ),
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get("/units/select/", query_params={"resource": 1})
+    assert response.status_code == 200
+    assert "object_list" in response.context_data
+    assert len(response.context_data["object_list"]) == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_one_get(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            return_value={
+                "items": [
+                    {"id": 1, "nm": "Resource #1"},
+                    {"id": 2, "nm": "Resource #2"},
+                ]
+            },
+        ),
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get(
+            "/notifications/create/step-one/", query_params={"resource": 1}
+        )
+    assert response.status_code == 200
+    assert "object_list" in response.context_data
+    assert response.context_data["object_list"][0]["id"] == 1
+    assert response.context_data["object_list"][0]["nm"] == "Resource #1"
+    assert response.context_data["object_list"][1]["id"] == 2
+    assert response.context_data["object_list"][1]["nm"] == "Resource #2"
+    assert "selected" in response.context_data
+    assert response.context_data["selected"] == "1"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_one_get_wialonapierror(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            side_effect=WialonAPIError("Unknown error"),
+        ),
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get("/notifications/create/step-one/")
+    assert response.status_code == 200
+    assert "object_list" in response.context_data
+    assert len(response.context_data["object_list"]) == 0
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_one_post_redirects(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            return_value={
+                "items": [
+                    {"id": 1, "nm": "Resource #1"},
+                    {"id": 2, "nm": "Resource #2"},
+                ]
+            },
+        ),
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.post(
+            "/notifications/create/step-one/",
+            data={"units": [1, 2, 3], "resource": 1},
+        )
+    assert response.status_code == 302
+    assert response.url == "/notifications/create/step-two/"
+    assert "step_one_data" in client.session
+    assert client.session["step_one_data"]["itemId"] == "1"
+    assert client.session["step_one_data"]["un"] == ["1", "2", "3"]

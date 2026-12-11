@@ -46,7 +46,6 @@ from terminusgps_notifier.wialon import (
     get_items,
     get_notifications,
     get_resources,
-    get_session,
     get_unit,
 )
 
@@ -445,18 +444,18 @@ def select_geofences(
 def detail_resources(
     request: HtmxHttpRequest, resource_id: str
 ) -> HttpResponse:
-    params = {"id": resource_id, "flags": 1025}
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        session = get_session(request.session["wialon_sid"])
-        response = session.wialon_api.core_search_item(**params)
+        response = session.wialon_api.core_search_item(
+            **{"id": resource_id, "flags": 1025}
+        )
     except WialonAPIError as error:
         logger.exception(error)
         messages.error(request, error)
         object = None
     else:
         object = response["item"]
-    context = {"object": object}
-    return TemplateResponse(request, request.template_name, context)
+    return TemplateResponse(request, request.template_name, {"object": object})
 
 
 @vary_on_headers("HX-Request")

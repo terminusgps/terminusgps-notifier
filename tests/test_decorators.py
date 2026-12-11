@@ -49,7 +49,9 @@ def test_persistent_wialon_session_valid_session_continued(http_request):
     mock_func.assert_called_once_with(http_request)
 
 
-def test_persistent_wialon_session_invalid_session_refreshed(http_request):
+def test_persistent_wialon_session_invalid_session_with_token_refreshed(
+    http_request,
+):
     mock_func = Mock(return_value=HttpResponse(status=200))
     test_func = persistent_wialon_session(mock_func)
     with (

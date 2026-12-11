@@ -466,6 +466,8 @@ def detail_resources(
 @persistent_wialon_session
 @htmx_template("terminusgps_notifier/select_units.html")
 def select_units(request: HtmxHttpRequest) -> HttpResponse:
+    print(f"{request.GET.get("resource") = }")
+    print(f"{bool(request.GET.get("resource")) = }")
     if not request.GET.get("resource"):
         raise Http404()
     wialon_sid = request.session["wialon_sid"]

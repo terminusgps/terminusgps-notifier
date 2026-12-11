@@ -789,3 +789,76 @@ def test_detail_resources_context(client, profile):
     assert (
         response.context_data["object"]["unf"]["2"]["n"] == "Notification #2"
     )
+
+
+@pytest.mark.django_db(transaction=True)
+def test_detail_resources_wialonapierror(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_item",
+            create=True,
+            side_effect=WialonAPIError("Unknown error"),
+        ),
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get("/resources/1/details/")
+    assert response.status_code == 200
+    assert response.context_data["object"] is None
+
+
+@pytest.mark.django_db(transaction=True)
+def test_select_units_no_resource_raises_http404(client, profile):
+    client.force_login(profile.user)
+    with patch.object(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        return_value=True,
+    ):
+        response = client.get("/units/select/")
+    assert response.status_code == 404
+
+
+@pytest.mark.django_db(transaction=True)
+def test_select_units_empty_items_type(client, profile):
+    client.force_login(profile.user)
+    with (
+        patch.object(
+            wialon.api.Wialon,
+            "core_search_items",
+            create=True,
+            return_value={
+                "items": [
+                    {"id": 1, "nm": "Unit #1"},
+                    {"id": 2, "nm": "Unit #2"},
+                ]
+            },
+        ) as mock_core_search_items,
+        patch.object(
+            terminusgps_notifier.decorators,
+            "wialon_session_is_valid",
+            return_value=True,
+        ),
+    ):
+        response = client.get("/units/select/?resource=1")
+    assert response.status_code == 200
+    mock_core_search_items.assert_called_once_with(
+        **{
+            "spec": {
+                "itemsType": "avl_unit",
+                "propName": "sys_name,sys_billing_account_guid",
+                "propValueMask": "*,1",
+                "propType": "property,property",
+                "sortType": "sys_name",
+            },
+            "force": 0,
+            "from": 0,
+            "to": 0,
+            "flags": 1,
+        }
+    )

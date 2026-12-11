@@ -29,33 +29,33 @@ def factory():
     return RequestFactory()
 
 
-def test_persistent_wialon_session_valid_session_continued(factory):
-    func = Mock(return_value=HttpResponse(status=200))
-    decorated_func = persistent_wialon_session(func)
+@pytest.fixture
+def http_request(factory):
     request = factory.get("/")
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
     request.user = AnonymousUser()
     request._messages = FallbackStorage(request)
+    return request
+
+
+def test_persistent_wialon_session_valid_session_continued(http_request):
+    func = Mock(return_value=HttpResponse(status=200))
+    decorated_func = persistent_wialon_session(func)
     with patch.object(
         terminusgps_notifier.decorators,
         "wialon_session_is_valid",
         return_value=True,
     ):
-        response = decorated_func(request)
+        response = decorated_func(http_request)
     assert response.status_code == 200
-    assert request.session["wialon_sid"] == "abc123"
-    func.assert_called_once_with(request)
+    assert http_request.session["wialon_sid"] == "abc123"
+    func.assert_called_once_with(http_request)
 
 
-def test_persistent_wialon_session_invalid_session_refreshed(factory):
+def test_persistent_wialon_session_invalid_session_refreshed(http_request):
     func = Mock(return_value=HttpResponse(status=200))
     decorated_func = persistent_wialon_session(func)
-    request = factory.get("/")
-    request.session = SessionStore()
-    request.session.update({"wialon_sid": "abc123"})
-    request.user = AnonymousUser()
-    request._messages = FallbackStorage(request)
     with (
         patch.object(
             terminusgps_notifier.decorators,
@@ -78,20 +78,17 @@ def test_persistent_wialon_session_invalid_session_refreshed(factory):
             },
         ),
     ):
-        response = decorated_func(request)
+        response = decorated_func(http_request)
     assert response.status_code == 200
-    assert request.session["wialon_sid"] == "def456"
-    func.assert_called_once_with(request)
+    assert http_request.session["wialon_sid"] == "def456"
+    func.assert_called_once_with(http_request)
 
 
-def test_persistent_wialon_session_invalid_session_no_token_redirects(factory):
+def test_persistent_wialon_session_invalid_session_no_token_redirects(
+    http_request,
+):
     func = Mock(return_value=HttpResponse(status=200))
     decorated_func = persistent_wialon_session(func)
-    request = factory.get("/")
-    request.session = SessionStore()
-    request.session.update({"wialon_sid": "abc123"})
-    request.user = AnonymousUser()
-    request._messages = FallbackStorage(request)
     with (
         patch.object(
             terminusgps_notifier.decorators,
@@ -104,9 +101,9 @@ def test_persistent_wialon_session_invalid_session_no_token_redirects(factory):
             return_value=None,
         ),
     ):
-        response = decorated_func(request)
+        response = decorated_func(http_request)
     assert response.status_code == 302
-    assert not request.session.get("wialon_sid")
+    assert not http_request.session.get("wialon_sid")
 
 
 @pytest.mark.django_db(transaction=True)

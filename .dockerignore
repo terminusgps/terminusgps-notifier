@@ -3,5 +3,6 @@
 docker/
 dist/
 docs/
+tests/
 __pycache__/
 shell.nix

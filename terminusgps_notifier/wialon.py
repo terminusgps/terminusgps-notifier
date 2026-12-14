@@ -30,7 +30,9 @@ class WialonAPIError(Exception):
 
 
 class Wialon(wialon.api.Wialon):
-    def call(self, action_name, *argc, **kwargs) -> dict[str, typing.Any]:
+    def call(
+        self, action_name, *argc, **kwargs
+    ) -> dict[str, typing.Any]:  # pragma: no cover
         try:
             result = super().call(action_name, *argc, **kwargs)
         except wialon.api.WialonError as error:

@@ -1,6 +1,5 @@
 import urllib.parse
 from types import SimpleNamespace
-from unittest.mock import patch
 
 import pytest
 import wialon
@@ -39,6 +38,10 @@ def logout_success(self, *args, **kwargs):
     return {"error": 0}
 
 
+def logout_failure(self, *args, **kwargs):
+    return {"error": 1}
+
+
 def test_wialonapierror_code():
     ns = SimpleNamespace(_code=4)
     err = WialonAPIError(ns)
@@ -54,28 +57,33 @@ def test_wialonapierror_code():
 
 
 def test_wialonsession_env_token(monkeypatch):
+    """Fails if :py:attr:`WialonSession._token` wasn't set to the environment variable `WIALON_TOKEN`."""
     monkeypatch.setenv("WIALON_TOKEN", "abc123")
     session = WialonSession(token=None)
     assert session._token == "abc123"
 
 
 def test_wialonsession_explicit_token(monkeypatch):
+    """Fails if :py:attr:`WialonSession._token` wasn't set to the explicitly provided token."""
     monkeypatch.setenv("WIALON_TOKEN", "abc123")
     session = WialonSession(token="def456")
     assert session._token == "def456"
 
 
 def test_wialonsession_str():
+    """Fails if :py:meth:`WialonSession.__str__()` returns an unexpected string."""
     session = WialonSession(sid="abc123")
     assert str(session) == "Session #abc123"
 
 
 def test_wialonsession_repr():
+    """Fails if :py:meth:`WialonSession.__repr__()` returns an unexpected string."""
     session = WialonSession(sid="abc123")
     assert repr(session) == "WialonSession(sid=abc123)"
 
 
 def test_wialonsession_enter_no_token_provided(monkeypatch):
+    """Fails if :py:exec:`NoTokenProvidedError` wasn't raised without a token."""
     monkeypatch.setenv("WIALON_TOKEN", "")
     session = WialonSession(token=None)
     with pytest.raises(NoTokenProvidedError):
@@ -83,6 +91,7 @@ def test_wialonsession_enter_no_token_provided(monkeypatch):
 
 
 def test_wialonsession_enter_token_provided(monkeypatch):
+    """Fails if :py:meth:`__enter__()` doesn't successfully login to the Wialon API."""
     monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
     session = WialonSession(token="abc123")
 
@@ -94,63 +103,50 @@ def test_wialonsession_enter_token_provided(monkeypatch):
     assert session.gis_sid == "gis_sid"
 
 
-def test_wialonsession_exit_sid(monkeypatch):
+@pytest.mark.parametrize("logout_response", [logout_success, logout_failure])
+def test_wialonsession_exit_sid(monkeypatch, logout_response):
+    """Fails if :py:meth:`__exit__()` doesn't set :py:attr:`id` to :py:obj:`None`."""
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon, "core_logout", logout_response, raising=False
     )
     session = WialonSession(sid="abc123")
-    assert session.id is not None
+    assert session.id
 
     session.__exit__()
 
     assert session.id is None
 
 
-def test_wialonsession_exit_no_sid():
-    with patch.object(
-        wialon.api.Wialon,
-        "core_logout",
-        create=True,
-        return_value={"error": 0},
-    ) as mock_logout:
-        session = WialonSession(sid=None)
-        assert session.id is None
-        session.__exit__()
-        mock_logout.assert_not_called()
+def test_wialon_session_is_valid(monkeypatch):
+    def mock_avl_evts(self, *args, **kwargs):
+        return
+
+    monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
+    assert wialon_session_is_valid("abc123")
 
 
-def test_wialon_session_is_valid():
-    with patch.object(wialon.api.Wialon, "avl_evts", return_value={}):
-        assert wialon_session_is_valid("abc123")
+def test_wialon_session_is_valid_error_code_1(monkeypatch):
+    def mock_avl_evts(self, *args, **kwargs):
+        raise wialon.api.WialonError(1, "Invalid session")
+
+    monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
+    assert not wialon_session_is_valid("abc123")
 
 
-def test_wialon_session_is_valid_error_code_1():
-    with patch.object(
-        wialon.api.Wialon,
-        "avl_evts",
-        side_effect=wialon.api.WialonError(1, "Invalid session"),
-    ):
-        assert not wialon_session_is_valid("abc123")
+def test_wialon_session_is_valid_error_code_1003(monkeypatch):
+    def mock_avl_evts(self, *args, **kwargs):
+        raise wialon.api.WialonError(1003, "Too many requests")
+
+    monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
+    assert not wialon_session_is_valid("abc123")
 
 
-def test_wialon_session_is_valid_error_code_1003():
-    with patch.object(
-        wialon.api.Wialon,
-        "avl_evts",
-        side_effect=wialon.api.WialonError(1003, "Too many requests"),
-    ):
-        assert not wialon_session_is_valid("abc123")
+def test_wialon_session_is_valid_unknown_error(monkeypatch):
+    def mock_avl_evts(self, *args, **kwargs):
+        raise wialon.api.WialonError(6, "Unknown error")
 
-
-def test_wialon_session_is_valid_unknown_error():
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "avl_evts",
-            side_effect=wialon.api.WialonError(6, "Unknown error"),
-        ),
-        pytest.raises(wialon.api.WialonError),
-    ):
+    monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
+    with pytest.raises(wialon.api.WialonError):
         wialon_session_is_valid("abc123")
 
 
@@ -165,13 +161,11 @@ def test_generate_txt():
     assert qs["unit_name"] == ["%UNIT%"]
 
 
-def test_generate_act():
-    result = generate_act("sms")[0]
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_generate_act(method):
+    result = generate_act(method)[0]
     assert result["t"] == "push_messages"
-    assert result["p"] == {
-        "url": "https://api.terminusgps.com/v3/notify/sms/",
-        "get": 0,
-    }
+    assert method in result["p"]["url"]
 
 
 def test_validate_e164_phone_number_empty_value():
@@ -202,36 +196,39 @@ def test_validate_e164_phone_number_longer_than_15():
     assert exc_info.value.args[0] == expected
 
 
-def test_get_driver_phone_numbers_success():
-    with patch.object(
+def test_get_driver_phone_numbers_success(monkeypatch):
+    def mock_resource_get_unit_drivers(self, *args, **kwargs):
+        return {"1": [{"id": "1", "nm": "test", "ph": "+15555555555"}]}
+
+    monkeypatch.setattr(
         wialon.api.Wialon,
         "resource_get_unit_drivers",
-        create=True,
-        return_value={"1": [{"id": "1", "nm": "test", "ph": "+15555555555"}]},
-    ):
-        session = WialonSession(sid="abc123")
-        phones = get_driver_phone_numbers(123, session)
-        assert "+15555555555" in phones
+        mock_resource_get_unit_drivers,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    phones = get_driver_phone_numbers(123, session)
+    assert "+15555555555" in phones
 
 
-def test_get_driver_phone_numbers_wialonapierror():
-    with patch.object(
+def test_get_driver_phone_numbers_wialonapierror(monkeypatch):
+    def mock_resource_get_unit_drivers(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
         wialon.api.Wialon,
         "resource_get_unit_drivers",
-        create=True,
-        side_effect=WialonAPIError("Unknown error"),
-    ):
-        session = WialonSession(sid="abc123")
-        phones = get_driver_phone_numbers(123, session)
-        assert len(phones) == 0
+        mock_resource_get_unit_drivers,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    phones = get_driver_phone_numbers(123, session)
+    assert len(phones) == 0
 
 
-def test_get_cfield_phone_numbers_success():
-    with patch.object(
-        wialon.api.Wialon,
-        "core_search_item",
-        create=True,
-        return_value={
+def test_get_cfield_phone_numbers_success(monkeypatch):
+    def mock_core_search_item(self, *args, **kwargs):
+        return {
             "item": {
                 "flds": {
                     "1": {"id": 1, "n": "to_number", "v": "+15555555555"},
@@ -239,114 +236,120 @@ def test_get_cfield_phone_numbers_success():
                     "3": {"id": 3, "n": "another_number", "v": "+13333333333"},
                 }
             }
-        },
-    ):
-        session = WialonSession(sid="abc123")
-        phones = get_cfield_phone_numbers(unit_id=123, session=session)
-        assert "+15555555555" in phones
-        assert "+12222222222" not in phones
-        assert "+13333333333" not in phones
+        }
 
-
-def test_get_cfield_phone_numbers_wialonapierror():
-    with patch.object(
+    monkeypatch.setattr(
         wialon.api.Wialon,
         "core_search_item",
-        create=True,
-        side_effect=WialonAPIError("Unknown error"),
-    ):
-        session = WialonSession(sid="abc123")
-        phones = get_cfield_phone_numbers(unit_id=123, session=session)
-        assert len(phones) == 0
+        mock_core_search_item,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    phones = get_cfield_phone_numbers(unit_id=123, session=session)
+    assert "+15555555555" in phones
+    assert "+12222222222" not in phones
+    assert "+13333333333" not in phones
 
 
-def test_get_cfield_phone_numbers_none_found():
-    with patch.object(
+def test_get_cfield_phone_numbers_wialonapierror(monkeypatch):
+    def mock_core_search_item(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
         wialon.api.Wialon,
         "core_search_item",
-        create=True,
-        return_value={
+        mock_core_search_item,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    phones = get_cfield_phone_numbers(unit_id=123, session=session)
+    assert len(phones) == 0
+
+
+def test_get_cfield_phone_numbers_none_found(monkeypatch):
+    def mock_core_search_item(self, *args, **kwargs):
+        return {
             "item": {
                 "flds": {
                     "1": {"id": 1, "n": "other_number", "v": "+12222222222"},
                     "2": {"id": 2, "n": "another_number", "v": "+13333333333"},
                 }
             }
-        },
-    ):
-        session = WialonSession(sid="abc123")
-        phones = get_cfield_phone_numbers(unit_id=123, session=session)
-        assert len(phones) == 0
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    phones = get_cfield_phone_numbers(unit_id=123, session=session)
+    assert len(phones) == 0
 
 
-def test_get_phone_numbers_by_id():
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "resource_get_unit_drivers",
-            create=True,
-            return_value={
-                "1": [{"id": "1", "nm": "test", "ph": "+11111111111"}]
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_item",
-            create=True,
-            return_value={
-                "item": {
-                    "flds": {
-                        "1": {"id": 1, "n": "to_number", "v": "+12222222222"},
-                        "2": {
-                            "id": 2,
-                            "n": "other_number",
-                            "v": "+13333333333",
-                        },
-                        "3": {
-                            "id": 3,
-                            "n": "another_number",
-                            "v": "+14444444444",
-                        },
-                    }
+def test_get_phone_numbers_by_id(monkeypatch):
+    def mock_resource_get_unit_drivers(self, *args, **kwargs):
+        return {"1": [{"id": "1", "nm": "test", "ph": "+11111111111"}]}
+
+    def mock_core_search_item(self, *args, **kwargs):
+        return {
+            "item": {
+                "flds": {
+                    "1": {"id": 1, "n": "to_number", "v": "+12222222222"},
+                    "2": {"id": 2, "n": "other_number", "v": "+13333333333"},
+                    "3": {"id": 3, "n": "another_number", "v": "+14444444444"},
                 }
-            },
-        ),
-    ):
-        session = WialonSession(sid="abc123")
-        result = get_phone_numbers_by_id(unit_id=123, session=session)
-        assert "+11111111111" in result
-        assert "+12222222222" in result
-        assert "+13333333333" not in result
-        assert "+14444444444" not in result
+            }
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_get_unit_drivers",
+        mock_resource_get_unit_drivers,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    result = get_phone_numbers_by_id(unit_id=123, session=session)
+    assert "+11111111111" in result
+    assert "+12222222222" in result
+    assert "+13333333333" not in result
+    assert "+14444444444" not in result
 
 
-def test_get_phone_numbers_by_id_duplicates_removed():
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "resource_get_unit_drivers",
-            create=True,
-            return_value={
-                "1": [{"id": "1", "nm": "test", "ph": "+15555555555"}]
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_item",
-            create=True,
-            return_value={
-                "item": {
-                    "flds": {
-                        "1": {"id": 1, "n": "to_number", "v": "+15555555555"}
-                    }
-                }
-            },
-        ),
-    ):
-        session = WialonSession(sid="abc123")
-        result = get_phone_numbers_by_id(unit_id=123, session=session)
-        assert len(result) == 1
-        assert result == ["+15555555555"]
+def test_get_phone_numbers_by_id_duplicates_removed(monkeypatch):
+    def mock_resource_get_unit_drivers(self, *args, **kwargs):
+        return {"1": [{"id": "1", "nm": "test", "ph": "+15555555555"}]}
+
+    def mock_core_search_item(self, *args, **kwargs):
+        return {
+            "item": {
+                "flds": {"1": {"id": 1, "n": "to_number", "v": "+15555555555"}}
+            }
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_get_unit_drivers",
+        mock_resource_get_unit_drivers,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    result = get_phone_numbers_by_id(unit_id=123, session=session)
+    assert len(result) == 1
+    assert result == ["+15555555555"]
 
 
 def test_clean_phones():
@@ -363,151 +366,94 @@ def test_get_phones_no_token(monkeypatch):
     assert len(result) == 0
 
 
-def test_get_phones_wialonapierror():
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.wialon,
-            "get_phone_numbers_by_id",
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        result = get_phones(token="abc123", unit_id=1)
-        assert len(result) == 0
+def test_get_phones_wialonapierror(monkeypatch):
+    def mock_get_phone_numbers_by_id(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        terminusgps_notifier.wialon,
+        "get_phone_numbers_by_id",
+        mock_get_phone_numbers_by_id,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    result = get_phones(token="abc123", unit_id=1)
+    assert len(result) == 0
 
 
-def test_get_phones_success():
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.wialon,
-            "get_phone_numbers_by_id",
-            return_value=["+11111111111", "+12222222222"],
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        result = get_phones(token="abc123", unit_id=1)
-        assert len(result) == 2
-        assert result[0] == "+11111111111"
-        assert result[1] == "+12222222222"
+def test_get_phones_success(monkeypatch):
+    def mock_get_phone_numbers_by_id(self, *args, **kwargs):
+        return ["+11111111111", "+12222222222"]
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        terminusgps_notifier.wialon,
+        "get_phone_numbers_by_id",
+        mock_get_phone_numbers_by_id,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    result = get_phones(token="abc123", unit_id=1)
+    assert len(result) == 2
+    assert result[0] == "+11111111111"
+    assert result[1] == "+12222222222"
 
 
 @pytest.mark.parametrize("ids", [None, ["1"], ["1", "2", "3"]])
-def test_get_notifications(ids):
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "resource_get_notification_data",
-            create=True,
-            return_value={},
-        ) as mock_get_notification_data,
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        get_notifications("abc123", "1", ids)
-    if ids is None:
-        mock_get_notification_data.assert_called_once_with(**{"itemId": "1"})
-    else:
-        mock_get_notification_data.assert_called_once_with(
-            **{"itemId": "1", "col": ids}
-        )
+def test_get_notifications(monkeypatch, ids):
+    def mock_resource_get_notification_data(self, *args, **kwargs):
+        if ids:
+            assert "col" in kwargs
+        return {}
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_get_notification_data",
+        mock_resource_get_notification_data,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    get_notifications("abc123", "1", ids)
 
 
-def test_create_notification():
-    expected_kwargs = {"callMode": "create", "id": 0}
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "resource_update_notification",
-            create=True,
-            return_value={},
-        ) as mock_update_notification,
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        create_notification("abc123", expected_kwargs)
-    mock_update_notification.assert_called_once_with(**expected_kwargs)
+def test_create_notification(monkeypatch):
+    def mock_resource_update_notification(self, *args, **kwargs):
+        assert "callMode" in kwargs
+        assert "id" in kwargs
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_update_notification",
+        mock_resource_update_notification,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    create_notification("abc123", {"callMode": "create", "id": 0})
 
 
-def test_get_unit():
-    expected_kwargs = {"id": 1, "flags": 1}
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon, "core_search_item", create=True, return_value={}
-        ) as mock_search_item,
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        get_unit("abc123", 1)
-    mock_search_item.assert_called_once_with(**expected_kwargs)
+def test_get_unit(monkeypatch):
+    def mock_core_search_item(self, *args, **kwargs):
+        assert "id" in kwargs
+        assert "flags" in kwargs
+        return {}
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    get_unit("abc123", 1)

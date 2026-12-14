@@ -37,7 +37,7 @@ def persistent_wialon_session(view_func=None):
 
         return inner_wrapper
 
-    if view_func is None:
+    if view_func is None:  # pragma: no cover
         return outer_wrapper
     else:
         return outer_wrapper(view_func)

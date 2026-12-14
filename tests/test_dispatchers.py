@@ -6,58 +6,54 @@ from django.http.response import async_to_sync
 from terminusgps_notifier.dispatchers import (
     AWSNotificationDispatcher,
     DummyNotificationDispatcher,
+    NotificationDispatcher,
     TwilioNotificationDispatcher,
+    get_dispatchers,
 )
 from terminusgps_notifier.forms import NotificationDispatchForm
 
 
-def test_dummy_render_message():
+class MockNotificationDispatcher(NotificationDispatcher):
+    pass
+
+
+@pytest.fixture
+def valid_dispatch_form():
     form = NotificationDispatchForm(
         data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
     )
     form.is_valid()
-    dispatcher = DummyNotificationDispatcher(form)
-    result = async_to_sync(dispatcher.render_message)(
-        "terminusgps_notifier/message_sms.txt"
-    )
-    assert result.strip() == "[Dec. 31, 1969, 6 p.m.] test"
+    return form
 
 
-def test_dummy_invalid_form_raises_valueerror():
+@pytest.mark.parametrize(
+    "template_name,expected_message",
+    [
+        (
+            "terminusgps_notifier/message_sms.txt",
+            "[Dec. 31, 1969, 6 p.m.] test",
+        ),
+        (
+            "terminusgps_notifier/message_voice.txt",
+            "Hello from Terminus GPS! [Dec. 31, 1969, 6 p.m.] test",
+        ),
+    ],
+)
+def test_render_message(valid_dispatch_form, template_name, expected_message):
+    dispatcher = DummyNotificationDispatcher(valid_dispatch_form)
+    message = async_to_sync(dispatcher.render_message)(template_name)
+    assert message.strip() == expected_message
+
+
+def test_invalid_form_raises_valueerror():
     form = NotificationDispatchForm()
     assert not form.is_valid()
     with pytest.raises(ValueError):
         DummyNotificationDispatcher(form)
 
 
-def test_dummy_send_voice():
-    form = NotificationDispatchForm(
-        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
-    )
-    form.is_valid()
-    with patch.object(
-        DummyNotificationDispatcher, "render_message", return_value=None
-    ) as mock_render_message:
-        dispatcher = DummyNotificationDispatcher(form)
-        async_to_sync(dispatcher.send_voice)("+15555555555", dry_run=True)
-        mock_render_message.assert_called_once()
-
-
-def test_dummy_send_sms():
-    form = NotificationDispatchForm(
-        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
-    )
-    form.is_valid()
-    with patch.object(
-        DummyNotificationDispatcher, "render_message", return_value=None
-    ) as mock_render_message:
-        dispatcher = DummyNotificationDispatcher(form)
-        async_to_sync(dispatcher.send_sms)("+15555555555", dry_run=True)
-        mock_render_message.assert_called_once()
-
-
 @pytest.mark.parametrize("method", ["sms", "voice"])
-def test_dummy_send_notification_success(method):
+def test_send_notification_success(method):
     form = NotificationDispatchForm(
         data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
     )
@@ -167,3 +163,39 @@ def test_twilio_notification_dispatcher_sms():
         to_number="+12065556083", dry_run=False, from_number=None
     )
     assert result.status == "queued"
+
+
+@pytest.mark.dispatchers(name="twilio")
+def test_twilio_notification_dispatcher_sms_dry_run():
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    dispatcher = TwilioNotificationDispatcher(form)
+    result = async_to_sync(dispatcher.send_sms)(
+        to_number="+12065556083", dry_run=True, from_number=None
+    )
+    assert result is None
+
+
+@pytest.mark.dispatchers(name="twilio")
+def test_twilio_notification_dispatcher_voice_dry_run():
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    dispatcher = TwilioNotificationDispatcher(form)
+    result = async_to_sync(dispatcher.send_voice)(
+        to_number="+12065556083", dry_run=True, from_number=None
+    )
+    assert result is None
+
+
+def test_get_dispatchers_invalid_method_raises_valueerror(settings):
+    settings.NOTIFICATION_DISPATCHERS = {}
+    form = NotificationDispatchForm(
+        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    with pytest.raises(ValueError):
+        get_dispatchers(form, method="sms")

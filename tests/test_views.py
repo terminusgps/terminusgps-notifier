@@ -3,11 +3,15 @@ from unittest.mock import patch
 import pytest
 import wialon.api
 from django.http import HttpResponse
+from django.http.response import sync_to_async
 from django.test import Client
 
 import terminusgps_notifier.decorators
+import terminusgps_notifier.dispatchers
 import terminusgps_notifier.views
+from terminusgps_notifier.forms import NotificationDispatchForm
 from terminusgps_notifier.models import Profile
+from terminusgps_notifier.views import send_notifications
 from terminusgps_notifier.wialon import WialonAPIError
 
 
@@ -30,6 +34,58 @@ def profile(django_user_model):
         username="testuser", password="super_secure_password1!"
     )
     return Profile.objects.create(user=user)
+
+
+def test_send_notifications_one_dispatcher_fails(monkeypatch, settings):
+    return
+
+
+def test_send_notifications_all_dispatchers_fail(monkeypatch):
+    @sync_to_async
+    def mock_send_notification(self, *args, **kwargs):
+        raise Exception
+
+    monkeypatch.setattr(
+        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
+        "send_notification",
+        mock_send_notification,
+    )
+    form = NotificationDispatchForm(
+        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    response = send_notifications(
+        method="sms",
+        phones=["+15555555555"],
+        dispatchers=[
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form)
+        ],
+    )
+    assert response.status_code == 500
+
+
+def test_send_notifications_success(monkeypatch):
+    @sync_to_async
+    def mock_send_notification(self, *args, **kwargs):
+        return
+
+    monkeypatch.setattr(
+        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
+        "send_notification",
+        mock_send_notification,
+    )
+    form = NotificationDispatchForm(
+        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    response = send_notifications(
+        method="sms",
+        phones=["+15555555555"],
+        dispatchers=[
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form)
+        ],
+    )
+    assert response.status_code == 200
 
 
 def test_command_invalid_data_returns_400(client):

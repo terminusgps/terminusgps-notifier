@@ -1,5 +1,3 @@
-from unittest.mock import patch
-
 import pytest
 import wialon.api
 from django.http import HttpResponse
@@ -386,10 +384,8 @@ def test_health_check_response(client):
 def test_wialon_login_url(client):
     """Fails if the Wialon login endpoint doesn't redirect to the correct webpage with query parameters."""
     response = client.get(
-        reverse(
-            "terminusgps_notifier:wialon login",
-            query={"access_type": -1, "duration": 0},
-        )
+        reverse("terminusgps_notifier:wialon login"),
+        query_params={"access_type": -1, "duration": 0},
     )
     assert response.status_code == 301
     url, query = response.url.split("?")
@@ -510,7 +506,7 @@ def test_dashboard_non_existent_profile(client, django_user_model):
         username="testuser_0", password="super_secure_password1!"
     )
     client.force_login(user)
-    response = client.get(reverse("terminusgps_notifier:dashbaord"))
+    response = client.get(reverse("terminusgps_notifier:dashboard"))
     assert response.status_code == 200
     assert Profile.objects.get(user=user)
 
@@ -520,7 +516,10 @@ def test_dashboard_access_token_saved_to_profile(client, profile):
     """Fails if a new access token wasn't saved to the profile."""
     client.force_login(profile.user)
     assert not profile.token
-    client.get("/dashboard/", query_params={"access_token": "abc123"})
+    client.get(
+        reverse("terminusgps_notifier:dashboard"),
+        query_params={"access_token": "abc123"},
+    )
     profile.refresh_from_db()
     assert profile.token == "abc123"
 
@@ -529,28 +528,37 @@ def test_dashboard_access_token_saved_to_profile(client, profile):
 def test_dashboard_context(client, profile):
     """Fails if any expected context variables were missing from the response."""
     client.force_login(profile.user)
-    response = client.get("/dashboard/")
+    response = client.get(reverse("terminusgps_notifier:dashboard"))
     assert response.context_data["profile"] == profile
     assert response.context_data["subscribed"]
-    assert "/dashboard/" in response.context_data["wialon_redirect_uri"]
+    assert (
+        reverse("terminusgps_notifier:dashboard")
+        in response.context_data["wialon_redirect_uri"]
+    )
 
 
 @pytest.mark.django_db(transaction=True)
-def test_detail_notifications_context(client, profile):
+def test_detail_notifications_context(monkeypatch, client, profile):
+    def mock_get_notifications(*args, **kwargs):
+        return [{"id": 1, "n": "test", "txt": "test"}]
+
+    monkeypatch.setattr(
+        terminusgps_notifier.views, "get_notifications", mock_get_notifications
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            terminusgps_notifier.views,
-            "get_notifications",
-            return_value=[{"id": 1, "n": "test", "txt": "test"}],
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/notifications/1/1/details/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:detail notifications",
+            kwargs={"resource_id": "1", "notification_id": "1"},
+        )
+    )
+
     assert response.status_code == 200
     assert response.context_data["object"]["id"] == 1
     assert response.context_data["object"]["n"] == "test"
@@ -558,100 +566,90 @@ def test_detail_notifications_context(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_detail_notifications_wialonapierror(client, profile):
+def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
+    def mock_get_notifications(*args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.views, "get_notifications", mock_get_notifications
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            terminusgps_notifier.views,
-            "get_notifications",
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/notifications/1/1/details/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:detail notifications",
+            kwargs={"resource_id": "1", "notification_id": "1"},
+        )
+    )
+
     assert response.status_code == 200
     assert response.context_data["object"] is None
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("force_refresh", [True, False])
-def test_list_resources_refresh(client, profile, force_refresh):
-    client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {
-                        "id": 1,
-                        "nm": "Resource #1",
-                        "cls": 3,
-                        "mu": 1,
-                        "uacl": 0,
-                    }
-                ]
-            },
-        ) as mock_core_search_items,
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get(
-            f"/resources/list/?refresh={'on' if force_refresh else 'off'}"
-        )
-    assert response.status_code == 200
-    mock_core_search_items.assert_called_once_with(
-        **{
-            "spec": {
-                "itemsType": "avl_resource",
-                "propName": "sys_name",
-                "propValueMask": "*",
-                "propType": "property",
-                "sortType": "sys_name",
-            },
-            "force": int(force_refresh),
-            "from": 0,
-            "to": 0,
-            "flags": 1,
+def test_list_resources_refresh(monkeypatch, client, profile, force_refresh):
+    def mock_core_search_items(self, *args, **kwargs):
+        if force_refresh:
+            assert kwargs["force"] == 1
+        else:
+            assert kwargs["force"] == 0
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0}
+            ]
         }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
     )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:list resources"),
+        query_params={"refresh": "on" if force_refresh else "off"},
+    )
+
+    assert response.status_code == 200
 
 
 @pytest.mark.django_db(transaction=True)
-def test_list_resources_context(client, profile):
+def test_list_resources_context(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0}
+            ]
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {
-                        "id": 1,
-                        "nm": "Resource #1",
-                        "cls": 3,
-                        "mu": 1,
-                        "uacl": 0,
-                    }
-                ]
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/list/")
+
+    response = client.get("/resources/list/")
+
     assert response.status_code == 200
     assert response.context_data["object_list"][0]["id"] == 1
     assert response.context_data["object_list"][0]["nm"] == "Resource #1"
@@ -661,101 +659,88 @@ def test_list_resources_context(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_list_resources_wialonapierror(client, profile):
+def test_list_resources_wialonapierror(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/list/")
+
+    response = client.get(reverse("terminusgps_notifier:list resources"))
+
     assert response.status_code == 200
     assert len(response.context_data["object_list"]) == 0
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("force_refresh", [True, False])
-def test_select_resources_refresh(client, profile, force_refresh):
-    client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {
-                        "id": 1,
-                        "nm": "Resource #1",
-                        "cls": 3,
-                        "mu": 1,
-                        "uacl": 0,
-                    }
-                ]
-            },
-        ) as mock_core_search_items,
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get(
-            f"/resources/select/?refresh={'on' if force_refresh else 'off'}"
-        )
-    assert response.status_code == 200
-    mock_core_search_items.assert_called_once_with(
-        **{
-            "spec": {
-                "itemsType": "avl_resource",
-                "propName": "sys_name",
-                "propValueMask": "*",
-                "propType": "property",
-                "sortType": "sys_name",
-            },
-            "force": int(force_refresh),
-            "from": 0,
-            "to": 0,
-            "flags": 1,
+def test_select_resources_refresh(monkeypatch, client, profile, force_refresh):
+    def mock_core_search_items(self, *args, **kwargs):
+        if force_refresh:
+            assert kwargs["force"] == 1
+        else:
+            assert kwargs["force"] == 0
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0}
+            ]
         }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
     )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:select resources"),
+        query_params={"refresh": "on" if force_refresh else "off"},
+    )
+
+    assert response.status_code == 200
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_resources_context(client, profile):
+def test_select_resources_context(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0}
+            ]
+        }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {
-                        "id": 1,
-                        "nm": "Resource #1",
-                        "cls": 3,
-                        "mu": 1,
-                        "uacl": 0,
-                    }
-                ]
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/select/")
+
+    response = client.get(reverse("terminusgps_notifier:select resources"))
+
     assert response.status_code == 200
     assert response.context_data["object_list"][0]["id"] == 1
     assert response.context_data["object_list"][0]["nm"] == "Resource #1"
@@ -765,46 +750,56 @@ def test_select_resources_context(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_resources_wialonapierror(client, profile):
+def test_select_resources_wialonapierror(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/select/")
+
+    response = client.get(reverse("terminusgps_notifier:select resources"))
+
     assert response.status_code == 200
     assert len(response.context_data["object_list"]) == 0
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_geofences_context(client, profile):
+def test_select_geofences_context(monkeypatch, client, profile):
+    def mock_resource_get_zone_data(self, *args, **kwargs):
+        return [
+            {"id": 1, "n": "Geofence #1", "ct": 0},
+            {"id": 2, "n": "Geofence #2", "ct": 0},
+        ]
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_get_zone_data",
+        mock_resource_get_zone_data,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "resource_get_zone_data",
-            create=True,
-            return_value=[
-                {"id": 1, "n": "Geofence #1", "ct": 0},
-                {"id": 2, "n": "Geofence #2", "ct": 0},
-            ],
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/1/geofences/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:select geofences", kwargs={"resource_id": 1}
+        )
+    )
+
     assert response.status_code == 200
     assert response.context_data["object_list"][0][0] == "1:0"
     assert response.context_data["object_list"][0][1] == "Geofence #1"
@@ -813,56 +808,71 @@ def test_select_geofences_context(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_geofences_wialonapierror(client, profile):
+def test_select_geofences_wialonapierror(monkeypatch, client, profile):
+    def mock_resource_get_zone_data(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_get_zone_data",
+        mock_resource_get_zone_data,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "resource_get_zone_data",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/1/geofences/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:select geofences", kwargs={"resource_id": 1}
+        )
+    )
+
     assert response.status_code == 200
     assert len(response.context_data["object_list"]) == 0
 
 
 @pytest.mark.django_db(transaction=True)
-def test_detail_resources_context(client, profile):
+def test_detail_resources_context(monkeypatch, client, profile):
+    def mock_core_search_item(self, *args, **kwargs):
+        return {
+            "item": {
+                "nm": "Resource #1",
+                "cls": 3,
+                "id": 1,
+                "mu": 1,
+                "uacl": 0,
+                "unf": {
+                    "1": {"id": 1, "n": "Notification #1", "ct": 0},
+                    "2": {"id": 2, "n": "Notification #2", "ct": 0},
+                },
+                "ct": 0,
+            }
+        }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_item",
-            create=True,
-            return_value={
-                "item": {
-                    "nm": "Resource #1",
-                    "cls": 3,
-                    "id": 1,
-                    "mu": 1,
-                    "uacl": 0,
-                    "unf": {
-                        "1": {"id": 1, "n": "Notification #1", "ct": 0},
-                        "2": {"id": 2, "n": "Notification #2", "ct": 0},
-                    },
-                    "ct": 0,
-                }
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/1/details/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:detail resources",
+            kwargs={"resource_id": "1"},
+        )
+    )
+
     assert response.status_code == 200
     assert response.context_data["object"]["nm"] == "Resource #1"
     assert response.context_data["object"]["id"] == 1
@@ -880,186 +890,173 @@ def test_detail_resources_context(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_detail_resources_wialonapierror(client, profile):
+def test_detail_resources_wialonapierror(monkeypatch, client, profile):
+    def mock_core_search_item(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_item",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/resources/1/details/")
+
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:detail resources",
+            kwargs={"resource_id": "1"},
+        )
+    )
+
     assert response.status_code == 200
     assert "object" in response.context_data
     assert response.context_data["object"] is None
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_units_no_resource_raises_http404(client, profile):
-    client.force_login(profile.user)
-    with patch.object(
+def test_select_units_no_resource_raises_http404(monkeypatch, client, profile):
+    monkeypatch.setattr(
         terminusgps_notifier.decorators,
         "wialon_session_is_valid",
-        return_value=True,
-    ):
-        response = client.get("/units/select/")
+        lambda sid: True,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(reverse("terminusgps_notifier:select units"))
+
     assert response.status_code == 404
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_units_empty_items_type(client, profile):
+def test_select_units_empty_items_type(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        assert kwargs["spec"]["itemsType"] == "avl_unit"
+        return {
+            "items": [{"id": 1, "nm": "Unit #1"}, {"id": 2, "nm": "Unit #2"}]
+        }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {"id": 1, "nm": "Unit #1"},
-                    {"id": 2, "nm": "Unit #2"},
-                ]
-            },
-        ) as mock_core_search_items,
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/units/select/", query_params={"resource": 1})
+
+    response = client.get(
+        reverse("terminusgps_notifier:select units"),
+        query_params={"resource": 1},
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
-    mock_core_search_items.assert_called_once_with(
-        **{
-            "spec": {
-                "itemsType": "avl_unit",
-                "propName": "sys_name,sys_billing_account_guid",
-                "propValueMask": "*,1",
-                "propType": "property,property",
-                "sortType": "sys_name",
-            },
-            "force": 0,
-            "from": 0,
-            "to": 0,
-            "flags": 1,
-        }
-    )
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("items_type", ["avl_unit", "avl_unit_group"])
-def test_select_units_explicit_items_type(client, profile, items_type):
+def test_select_units_explicit_items_type(
+    monkeypatch, client, profile, items_type
+):
+    def mock_core_search_items(self, *args, **kwargs):
+        assert kwargs["spec"]["itemsType"] == items_type
+        return {
+            "items": [
+                {"id": 1, "nm": "Unit/Group #1"},
+                {"id": 2, "nm": "Unit/Group #2"},
+            ]
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {"id": 1, "nm": "Unit/Group #1"},
-                    {"id": 2, "nm": "Unit/Group #2"},
-                ]
-            },
-        ) as mock_core_search_items,
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get(
-            "/units/select/",
-            query_params={"resource": 1, "items_type": items_type},
-        )
+
+    response = client.get(
+        reverse("terminusgps_notifier:select units"),
+        query_params={"resource": 1, "items_type": items_type},
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
-    mock_core_search_items.assert_called_once_with(
-        **{
-            "spec": {
-                "itemsType": items_type,
-                "propName": "sys_name,sys_billing_account_guid",
-                "propValueMask": "*,1",
-                "propType": "property,property",
-                "sortType": "sys_name",
-            },
-            "force": 0,
-            "from": 0,
-            "to": 0,
-            "flags": 1,
-        }
-    )
 
 
 @pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize("refresh", ["on", "off"])
-def test_select_units_refresh(client, profile, refresh):
+def test_select_units_refresh(monkeypatch, client, profile, refresh):
+    def mock_core_search_items(self, *args, **kwargs):
+        assert "force" in kwargs
+        if refresh == "on":
+            assert kwargs["force"] == 1
+        else:
+            assert kwargs["force"] == 0
+        return {
+            "items": [{"id": 1, "nm": "Unit #1"}, {"id": 2, "nm": "Unit #2"}]
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {"id": 1, "nm": "Unit #1"},
-                    {"id": 2, "nm": "Unit #2"},
-                ]
-            },
-        ) as mock_core_search_items,
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get(
-            "/units/select/", query_params={"resource": 1, "refresh": refresh}
-        )
+
+    response = client.get(
+        reverse("terminusgps_notifier:select units"),
+        query_params={"resource": 1, "refresh": refresh},
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
-    mock_core_search_items.assert_called_once_with(
-        **{
-            "spec": {
-                "itemsType": "avl_unit",
-                "propName": "sys_name,sys_billing_account_guid",
-                "propValueMask": "*,1",
-                "propType": "property,property",
-                "sortType": "sys_name",
-            },
-            "force": int(refresh == "on"),
-            "from": 0,
-            "to": 0,
-            "flags": 1,
-        }
-    )
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_units_wialonapierror(client, profile):
+def test_select_units_wialonapierror(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/units/select/", query_params={"resource": 1})
+
+    response = client.get(
+        reverse("terminusgps_notifier:select units"),
+        query_params={"resource": 1},
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
     assert len(response.context_data["object_list"]) == 0

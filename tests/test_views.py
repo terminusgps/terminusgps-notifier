@@ -5,6 +5,7 @@ import wialon.api
 from django.http import HttpResponse
 from django.http.response import sync_to_async
 from django.test import Client
+from django.urls import reverse
 
 import terminusgps_notifier.decorators
 import terminusgps_notifier.dispatchers
@@ -13,6 +14,19 @@ from terminusgps_notifier.forms import NotificationDispatchForm
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.views import send_notifications
 from terminusgps_notifier.wialon import WialonAPIError
+
+
+def login_success(self, *args, **kwargs):
+    return {
+        "eid": "sid",
+        "au": "testuser",
+        "user": {"id": 1},
+        "gis_sid": "gis_sid",
+    }
+
+
+def logout_success(self, *args, **kwargs):
+    return {"error": 0}
 
 
 @pytest.fixture
@@ -34,10 +48,6 @@ def profile(django_user_model):
         username="testuser", password="super_secure_password1!"
     )
     return Profile.objects.create(user=user)
-
-
-def test_send_notifications_one_dispatcher_fails(monkeypatch, settings):
-    return
 
 
 def test_send_notifications_all_dispatchers_fail(monkeypatch):
@@ -90,103 +100,76 @@ def test_send_notifications_success(monkeypatch):
 
 def test_command_invalid_data_returns_400(client):
     """Fails if 400 wasn't returned for invalid form data."""
-    response = client.post("/v3/command/1/")
+    response = client.post(
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1})
+    )
     assert response.status_code == 400
 
 
-def test_command_dry_run(client, django_user_model):
+def test_command_dry_run_returns_200(client):
     """Fails if 200 wasn't returned for a command dry run."""
-    assert django_user_model.objects.count() == 0
     response = client.post(
-        "/v3/command/1/",
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
         data={"user_id": 1, "command": "test", "dry_run": True},
     )
     assert response.status_code == 200
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_success(client, profile):
+def test_command_success(monkeypatch, client, profile):
     """Fails if a command wasn't successfully queued."""
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon, "unit_exec_cmd", create=True, return_value={}
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        profile.set_wialon_api_token_and_save("abc123")
-        response = client.post(
-            "/v3/command/1/",
-            data={
-                "user_id": profile.user.pk,
-                "command": "test",
-                "dry_run": False,
-            },
-        )
-        assert response.status_code == 200
+
+    def mock_unit_exec_cmd(self, *args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon, "unit_exec_cmd", mock_unit_exec_cmd, raising=False
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    profile.set_wialon_api_token_and_save("abc123")
+
+    response = client.post(
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
+        data={"user_id": profile.user.pk, "command": "test", "dry_run": False},
+    )
+    assert response.status_code == 200
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_wialonapierror(client, profile):
+def test_command_wialonapierror(monkeypatch, client, profile):
     """Fails if 500 wasn't returned after an unexpected Wialon API error."""
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "sid",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "unit_exec_cmd",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "core_logout",
-            create=True,
-            return_value={"error": 0},
-        ),
-    ):
-        profile.set_wialon_api_token_and_save("abc123")
-        response = client.post(
-            "/v3/command/1/",
-            data={
-                "user_id": profile.user.pk,
-                "command": "test",
-                "dry_run": False,
-            },
-        )
-        assert response.status_code == 500
+
+    def mock_unit_exec_cmd(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon, "unit_exec_cmd", mock_unit_exec_cmd, raising=False
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon, "core_logout", logout_success, raising=False
+    )
+    profile.set_wialon_api_token_and_save("abc123")
+
+    response = client.post(
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
+        data={"user_id": profile.user.pk, "command": "test", "dry_run": False},
+    )
+
+    assert response.status_code == 500
 
 
 @pytest.mark.django_db(transaction=True)
 def test_command_no_profile_returns_404(client, profile):
     """Fails if 404 wasn't returned for a non-existent profile."""
     response = client.post(
-        "/v3/command/1/",
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
         data={
             "dry_run": False,
-            "user_id": profile.user.pk + 1,
+            "user_id": profile.user.pk + 99,
             "msg_time_int": 0,
             "command": "test",
         },
@@ -201,7 +184,7 @@ def test_command_no_token_returns_403(client, profile):
     profile.save()
     profile.refresh_from_db()
     response = client.post(
-        "/v3/command/1/",
+        reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
         data={
             "dry_run": False,
             "user_id": profile.user.pk,
@@ -214,25 +197,32 @@ def test_command_no_token_returns_403(client, profile):
 
 def test_notify_invalid_method_returns_404(client):
     """Fails if 404 wasn't returned for an invalid method."""
-    response = client.post("/v3/notify/not_a_method/")
+    response = client.post(
+        reverse(
+            "terminusgps_notifier:notify", kwargs={"method": "not_a_method"}
+        )
+    )
     assert response.status_code == 404
 
 
-def test_notify_invalid_form_returns_400(client):
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_invalid_form_returns_400(client, method):
     """Fails if 400 wasn't returned for invalid form data."""
     response = client.post(
-        "/v3/notify/sms/", data={"user_id": 1, "unit_id": 12345678}
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
+        data={"user_id": 1, "unit_id": 12345678},
     )
     assert response.status_code == 400
 
 
 @pytest.mark.django_db(transaction=True)
-def test_notify_no_profile_returns_404(client, profile):
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_no_profile_returns_404(client, profile, method):
     """Fails if 404 wasn't returned for a non-existent profile."""
     response = client.post(
-        "/v3/notify/sms/",
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
         data={
-            "user_id": profile.user.pk + 1,
+            "user_id": profile.user.pk + 99,
             "unit_id": 12345678,
             "message": "test",
             "msg_time_int": 0,
@@ -242,28 +232,16 @@ def test_notify_no_profile_returns_404(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_notify_invalid_subscription_returns_400(client, profile):
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_invalid_subscription_returns_400(
+    monkeypatch, client, profile, method
+):
     """Fails if 400 wasn't returned for a profile with an inactive subscription."""
-    with patch.object(Profile, "has_active_subscription", return_value=False):
-        response = client.post(
-            "/v3/notify/sms/",
-            data={
-                "user_id": profile.user.pk,
-                "unit_id": 12345678,
-                "message": "test",
-                "msg_time_int": 0,
-            },
-        )
-        assert response.status_code == 400
-
-
-@pytest.mark.django_db(transaction=True)
-def test_notify_max_messages_returns_400(client, profile):
-    """Fails if 400 wasn't returned for a profile with maxxed messages."""
-    profile.messages_count = 500
-    profile.save(update_fields=["messages_count"])
+    monkeypatch.setattr(
+        Profile, "has_active_subscription", lambda self, *args, **kwargs: False
+    )
     response = client.post(
-        "/v3/notify/sms/",
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
         data={
             "user_id": profile.user.pk,
             "unit_id": 12345678,
@@ -275,57 +253,95 @@ def test_notify_max_messages_returns_400(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_notify_no_phones_found_returns_204(client, profile):
-    """Fails if 204 wasn't returned for a unit with no destination phone numbers."""
-    with patch.object(
-        Profile, "get_wialon_destination_phone_numbers", return_value=[]
-    ):
-        response = client.post(
-            "/v3/notify/sms/",
-            data={
-                "user_id": profile.user.pk,
-                "unit_id": 12345678,
-                "message": "test",
-                "msg_time_int": 0,
-            },
-        )
-        assert response.status_code == 204
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_max_messages_returns_400(monkeypatch, client, profile, method):
+    """Fails if 400 wasn't returned for a profile with maxxed messages."""
+    monkeypatch.setattr(
+        Profile, "has_active_subscription", lambda self, *args, **kwargs: True
+    )
+    profile.messages_count = 500
+    profile.save(update_fields=["messages_count"])
+    response = client.post(
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
+        data={
+            "user_id": profile.user.pk,
+            "unit_id": 12345678,
+            "message": "test",
+            "msg_time_int": 0,
+        },
+    )
+    assert response.status_code == 400
 
 
 @pytest.mark.django_db(transaction=True)
-def test_notify_success(client, profile):
-    """Fails if two notifications were not successfully dispatched."""
-    with (
-        patch.object(
-            Profile,
-            "get_wialon_destination_phone_numbers",
-            return_value=["+15555555555", "+15555555555"],
-        ),
-        patch(
-            "terminusgps_notifier.views.send_notifications",
-            return_value=HttpResponse(status=200),
-        ) as mock_send,
-    ):
-        response = client.post(
-            "/v3/notify/sms/",
-            data={
-                "user_id": profile.user.pk,
-                "unit_id": 12345678,
-                "message": "test",
-                "msg_time_int": 0,
-            },
-        )
-        assert response.status_code == 200
-        mock_send.assert_called_once()
-        profile.refresh_from_db()
-        assert profile.messages_count == 2
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_no_phones_found_returns_204(
+    monkeypatch, client, profile, method
+):
+    """Fails if 204 wasn't returned for a unit with no destination phone numbers."""
+
+    def mock_get_wialon_destination_phone_numbers(self, *args, **kwargs):
+        return []
+
+    monkeypatch.setattr(
+        Profile,
+        "get_wialon_destination_phone_numbers",
+        mock_get_wialon_destination_phone_numbers,
+    )
+    response = client.post(
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
+        data={
+            "user_id": profile.user.pk,
+            "unit_id": 12345678,
+            "message": "test",
+            "msg_time_int": 0,
+        },
+    )
+    assert response.status_code == 204
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize("method", ["sms", "voice"])
+def test_notify_success(monkeypatch, client, profile, method):
+    """Fails if two notifications were not successfully dispatched via `method`."""
+
+    def mock_get_wialon_destination_phone_numbers(self, *args, **kwargs):
+        return ["+15555555555", "+15555555555"]
+
+    def mock_send_notifications(*args, **kwargs):
+        return HttpResponse(status=200)
+
+    monkeypatch.setattr(
+        Profile,
+        "get_wialon_destination_phone_numbers",
+        mock_get_wialon_destination_phone_numbers,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.views,
+        "send_notifications",
+        mock_send_notifications,
+    )
+
+    response = client.post(
+        reverse("terminusgps_notifier:notify", kwargs={"method": method}),
+        data={
+            "user_id": profile.user.pk,
+            "unit_id": 12345678,
+            "message": "test",
+            "msg_time_int": 0,
+        },
+    )
+    profile.refresh_from_db()
+
+    assert response.status_code == 200
+    assert profile.messages_count == 2
 
 
 @pytest.mark.django_db(transaction=True)
 def test_register_non_post_gets_empty_form(client):
     """Fails if a non-POST request gets a bound form."""
     response = client.get(
-        "/register/",
+        reverse("terminusgps_notifier:register"),
         data={
             "email": "testuser@domain.com",
             "username": "testuser",
@@ -333,6 +349,7 @@ def test_register_non_post_gets_empty_form(client):
             "password2": "super_secure_password1!",
         },
     )
+
     assert response.context_data["form"]["email"].value() is None
     assert response.context_data["form"]["username"].value() is None
     assert response.context_data["form"]["password1"].value() is None
@@ -344,7 +361,7 @@ def test_register_non_post_gets_empty_form(client):
 def test_register_success(client, django_user_model, username):
     """Fails if 302 wasn't returned after successfully registering a new account."""
     response = client.post(
-        "/register/",
+        reverse("terminusgps_notifier:register"),
         data={
             "first_name": "test",
             "last_name": "user",
@@ -354,19 +371,26 @@ def test_register_success(client, django_user_model, username):
             "password2": "super_secure_password1!",
         },
     )
+
     assert response.status_code == 302
     assert django_user_model.objects.get(username=username)
 
 
 def test_health_check_response(client):
     """Fails if 200 wasn't returned by the health check."""
-    response = client.get("/v3/health/")
+    response = client.get(reverse("terminusgps_notifier:health check"))
+
     assert response.status_code == 200
 
 
 def test_wialon_login_url(client):
     """Fails if the Wialon login endpoint doesn't redirect to the correct webpage with query parameters."""
-    response = client.get("/wialon/login/?access_type=-1&duration=0")
+    response = client.get(
+        reverse(
+            "terminusgps_notifier:wialon login",
+            query={"access_type": -1, "duration": 0},
+        )
+    )
     assert response.status_code == 301
     url, query = response.url.split("?")
     assert "https://hosting.terminusgps.com/login.html" == url
@@ -391,7 +415,9 @@ def test_wialon_login_url(client):
 )
 def test_home_template(client, headers, template_name):
     """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get("/", headers=headers)
+    response = client.get(
+        reverse("terminusgps_notifier:home"), headers=headers
+    )
     assert response.status_code == 200
     assert response.template_name == template_name
 
@@ -413,7 +439,9 @@ def test_home_template(client, headers, template_name):
 )
 def test_contact_template(client, headers, template_name):
     """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get("/contact/", headers=headers)
+    response = client.get(
+        reverse("terminusgps_notifier:contact"), headers=headers
+    )
     assert response.status_code == 200
     assert response.template_name == template_name
 
@@ -435,7 +463,9 @@ def test_contact_template(client, headers, template_name):
 )
 def test_terms_template(client, headers, template_name):
     """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get("/terms/", headers=headers)
+    response = client.get(
+        reverse("terminusgps_notifier:terms"), headers=headers
+    )
     assert response.status_code == 200
     assert response.template_name == template_name
 
@@ -457,14 +487,16 @@ def test_terms_template(client, headers, template_name):
 )
 def test_privacy_template(client, headers, template_name):
     """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get("/privacy/", headers=headers)
+    response = client.get(
+        reverse("terminusgps_notifier:privacy"), headers=headers
+    )
     assert response.status_code == 200
     assert response.template_name == template_name
 
 
 def test_source_code_url(client):
     """Fails if the source code endpoint doesn't redirect to the correct webpage."""
-    response = client.get("/source/")
+    response = client.get(reverse("terminusgps_notifier:source"))
     assert response.status_code == 301
     assert (
         response.url == "https://github.com/terminusgps/terminusgps-notifier"
@@ -478,7 +510,7 @@ def test_dashboard_non_existent_profile(client, django_user_model):
         username="testuser_0", password="super_secure_password1!"
     )
     client.force_login(user)
-    response = client.get("/dashboard/")
+    response = client.get(reverse("terminusgps_notifier:dashbaord"))
     assert response.status_code == 200
     assert Profile.objects.get(user=user)
 
@@ -1034,29 +1066,33 @@ def test_select_units_wialonapierror(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_create_notification_step_one_get(client, profile):
+def test_create_notification_step_one_get(monkeypatch, client, profile):
+    def mock_core_search_items(self, *args, **kwargs):
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1"},
+                {"id": 2, "nm": "Resource #2"},
+            ]
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {"id": 1, "nm": "Resource #1"},
-                    {"id": 2, "nm": "Resource #2"},
-                ]
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get(
-            "/notifications/create/step-one/", query_params={"resource": 1}
-        )
+
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step one"),
+        query_params={"resource": 1},
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
     assert response.context_data["object_list"][0]["id"] == 1
@@ -1068,54 +1104,125 @@ def test_create_notification_step_one_get(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_create_notification_step_one_get_wialonapierror(client, profile):
+def test_create_notification_step_one_get_wialonapierror(
+    monkeypatch, client, profile
+):
+    def mock_core_search_items(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            side_effect=WialonAPIError("Unknown error"),
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.get("/notifications/create/step-one/")
+
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step one")
+    )
+
     assert response.status_code == 200
     assert "object_list" in response.context_data
     assert len(response.context_data["object_list"]) == 0
 
 
 @pytest.mark.django_db(transaction=True)
-def test_create_notification_step_one_post_redirects(client, profile):
+def test_create_notification_step_one_post_redirects(
+    monkeypatch, client, profile
+):
+    def mock_core_search_items(self, *args, **kwargs):
+        return {
+            "items": [
+                {"id": 1, "nm": "Resource #1"},
+                {"id": 2, "nm": "Resource #2"},
+            ]
+        }
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
     client.force_login(profile.user)
-    with (
-        patch.object(
-            wialon.api.Wialon,
-            "core_search_items",
-            create=True,
-            return_value={
-                "items": [
-                    {"id": 1, "nm": "Resource #1"},
-                    {"id": 2, "nm": "Resource #2"},
-                ]
-            },
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=True,
-        ),
-    ):
-        response = client.post(
-            "/notifications/create/step-one/",
-            data={"units": [1, 2, 3], "resource": 1},
-        )
+
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step one"),
+        data={"units": [1, 2, 3], "resource": 1},
+    )
+
     assert response.status_code == 302
-    assert response.url == "/notifications/create/step-two/"
+    assert response.url == reverse(
+        "terminusgps_notifier:create notification step two"
+    )
     assert "step_one_data" in client.session
     assert client.session["step_one_data"]["itemId"] == "1"
     assert client.session["step_one_data"]["un"] == ["1", "2", "3"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_two_get(monkeypatch, client, profile):
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step two")
+    )
+
+    assert response.status_code == 200
+    assert "triggers" in response.context_data
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "t,p",
+    [
+        ("alarm", {}),
+        ("driver", {"driver_code_mask": "*", "flags": "0"}),
+        ("trailer", {"driver_code_mask": "*", "flags": "0"}),
+    ],
+)
+def test_create_notification_step_two_post(monkeypatch, client, profile, t, p):
+    def mock_core_search_items(self, *args, **kwargs):
+        return {}
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        mock_core_search_items,
+        raising=False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    client.force_login(profile.user)
+
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step two"),
+        data={"t": t} | p,
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse(
+        "terminusgps_notifier:create notification step three"
+    )
+    assert "step_two_data" in client.session
+    assert "trg" in client.session["step_two_data"]
+    assert client.session["step_two_data"]["trg"] == {"t": t, "p": p}

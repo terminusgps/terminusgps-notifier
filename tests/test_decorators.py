@@ -1,5 +1,3 @@
-from unittest.mock import Mock, patch
-
 import pytest
 import wialon.api
 from django.contrib.auth.models import AnonymousUser
@@ -14,6 +12,19 @@ from terminusgps_notifier.decorators import (
     persistent_wialon_session,
 )
 from terminusgps_notifier.models import Profile
+
+
+def login_success(self, *args, **kwargs):
+    return {
+        "eid": "sid",
+        "au": "testuser",
+        "user": {"id": 1},
+        "gis_sid": "gis_sid",
+    }
+
+
+def logout_success(self, *args, **kwargs):
+    return {"error": 0}
 
 
 @pytest.fixture
@@ -35,73 +46,78 @@ def http_request():
     return request
 
 
-def test_persistent_wialon_session_valid_session_continued(http_request):
-    mock_func = Mock(return_value=HttpResponse(status=200))
-    test_func = persistent_wialon_session(mock_func)
-    with patch.object(
+def test_persistent_wialon_session_valid_session_continued(
+    monkeypatch, http_request
+):
+    @persistent_wialon_session
+    def test_func(http_request):
+        return HttpResponse(status=200)
+
+    monkeypatch.setattr(
         terminusgps_notifier.decorators,
         "wialon_session_is_valid",
-        return_value=True,
-    ):
-        response = test_func(http_request)
+        lambda sid: True,
+    )
+    response = test_func(http_request)
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == "abc123"
-    mock_func.assert_called_once_with(http_request)
 
 
 def test_persistent_wialon_session_invalid_session_with_token_refreshed(
-    http_request,
+    monkeypatch, http_request
 ):
-    mock_func = Mock(return_value=HttpResponse(status=200))
-    test_func = persistent_wialon_session(mock_func)
-    with (
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=False,
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "get_wialon_api_token_from_user",
-            return_value="super_secure_token1!",
-        ),
-        patch.object(
-            wialon.api.Wialon,
-            "token_login",
-            return_value={
-                "eid": "def456",
-                "au": "testuser",
-                "user": {"id": 1},
-                "gis_sid": "gis_sid",
-            },
-        ),
-    ):
-        response = test_func(http_request)
+    @persistent_wialon_session
+    def test_func(http_request):
+        return HttpResponse(status=200)
+
+    def mock_token_login(self, *args, **kwargs):
+        return {
+            "eid": "def456",
+            "au": "testuser",
+            "user": {"id": 1},
+            "gis_sid": "gis_sid",
+        }
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "get_wialon_api_token_from_user",
+        lambda *args, **kwargs: "super_secure_token1!",
+    )
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", mock_token_login)
+
+    response = test_func(http_request)
+
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == "def456"
-    mock_func.assert_called_once_with(http_request)
 
 
 def test_persistent_wialon_session_invalid_session_no_token_redirects(
-    http_request,
+    monkeypatch, http_request
 ):
-    mock_func = Mock(return_value=HttpResponse(status=200))
-    test_func = persistent_wialon_session(mock_func)
-    with (
-        patch.object(
-            terminusgps_notifier.decorators,
-            "wialon_session_is_valid",
-            return_value=False,
-        ),
-        patch.object(
-            terminusgps_notifier.decorators,
-            "get_wialon_api_token_from_user",
-            return_value=None,
-        ),
-    ):
-        response = test_func(http_request)
+    @persistent_wialon_session
+    def test_func(http_request):
+        return HttpResponse(status=200)
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: False,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "get_wialon_api_token_from_user",
+        lambda *args, **kwargs: None,
+    )
+
+    response = test_func(http_request)
+
     assert response.status_code == 302
-    assert not http_request.session.get("wialon_sid")
+    assert "wialon_sid" not in http_request.session
 
 
 @pytest.mark.django_db(transaction=True)

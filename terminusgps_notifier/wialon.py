@@ -136,6 +136,7 @@ def generate_txt(user_id: int | None, message: str) -> str:
             "unit_name": "%UNIT%",
         },
         safe="%",
+        quote_via=urllib.parse.quote,
     )
 
 

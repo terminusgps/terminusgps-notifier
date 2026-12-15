@@ -1,3 +1,5 @@
+from urllib.parse import quote
+
 import pytest
 import wialon.api
 from django.http import HttpResponse
@@ -1223,3 +1225,42 @@ def test_create_notification_step_two_post(monkeypatch, client, profile, t, p):
     assert "step_two_data" in client.session
     assert "trg" in client.session["step_two_data"]
     assert client.session["step_two_data"]["trg"] == {"t": t, "p": p}
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_three_get(client, profile):
+    client.force_login(profile.user)
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step three")
+    )
+    assert response.status_code == 200
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "name,message,method",
+    [
+        ("test_0", "message with space", "sms"),
+        ("test_1", "messagew@withweird1#chars", "sms"),
+        ("test_2", "message with space", "voice"),
+        ("test_3", "messagew@withweird1#chars", "voice"),
+    ],
+)
+def test_create_notification_step_three_post(
+    client, profile, name, message, method
+):
+    client.force_login(profile.user)
+
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step three"),
+        data={"name": name, "message": message, "method": method},
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse(
+        "terminusgps_notifier:create notification step four"
+    )
+    assert "step_three_data" in client.session
+    assert client.session["step_three_data"]["n"] == name
+    assert quote(message) in client.session["step_three_data"]["txt"]
+    assert method in client.session["step_three_data"]["act"][0]["p"]["url"]

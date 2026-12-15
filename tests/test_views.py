@@ -545,11 +545,14 @@ def test_dashboard_context(client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_detail_notifications_context(monkeypatch, client, profile):
-    def mock_get_notifications(*args, **kwargs):
+    def mock_resource_get_notification_data(*args, **kwargs):
         return [{"id": 1, "n": "test", "txt": "test"}]
 
     monkeypatch.setattr(
-        terminusgps_notifier.views, "get_notifications", mock_get_notifications
+        wialon.api.Wialon,
+        "resource_get_notification_data",
+        mock_resource_get_notification_data,
+        raising=False,
     )
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -573,7 +576,7 @@ def test_detail_notifications_context(monkeypatch, client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
-    def mock_get_notifications(*args, **kwargs):
+    def mock_resource_get_notification_data(*args, **kwargs):
         raise WialonAPIError("Unknown error")
 
     monkeypatch.setattr(
@@ -582,7 +585,10 @@ def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
         lambda sid: True,
     )
     monkeypatch.setattr(
-        terminusgps_notifier.views, "get_notifications", mock_get_notifications
+        wialon.api.Wialon,
+        "resource_get_notification_data",
+        mock_resource_get_notification_data,
+        raising=False,
     )
     client.force_login(profile.user)
 
@@ -1369,32 +1375,35 @@ def test_trigger_parameters_form_get_without_t_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form")
     )
+
     assert response.status_code == 404
 
 
-def test_trigger_parameters_form_invalid_trigger_returns_404(client):
+def test_trigger_parameters_form_get_with_invalid_trigger_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),
         query_params={"t": "spam"},
     )
+
     assert response.status_code == 404
 
 
 @pytest.mark.parametrize(
-    "t", [t for t, _ in WialonNotificationTrigger.choices]
+    "trigger", [t for t, _ in WialonNotificationTrigger.choices]
 )
-def test_trigger_parameters_form_valid_trigger(client, t):
+def test_trigger_parameters_form_context(client, trigger):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),
-        query_params={"t": t},
+        query_params={"t": trigger},
     )
+
     assert response.status_code == 200
     assert "form" in response.context_data
 
 
 @pytest.mark.django_db(transaction=True)
 def test_unit_name_success(monkeypatch, client, profile):
-    def mock_get_unit(*args, **kwargs):
+    def mock_core_search_item(*args, **kwargs):
         return {"item": {"nm": "test"}}
 
     monkeypatch.setattr(
@@ -1402,7 +1411,12 @@ def test_unit_name_success(monkeypatch, client, profile):
         "wialon_session_is_valid",
         lambda sid: True,
     )
-    monkeypatch.setattr(terminusgps_notifier.views, "get_unit", mock_get_unit)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
     client.force_login(profile.user)
 
     response = client.get(
@@ -1416,7 +1430,7 @@ def test_unit_name_success(monkeypatch, client, profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_unit_name_wialonapierror(monkeypatch, client, profile):
-    def mock_get_unit(*args, **kwargs):
+    def mock_core_search_item(*args, **kwargs):
         raise WialonAPIError("Unknown error")
 
     monkeypatch.setattr(
@@ -1424,7 +1438,12 @@ def test_unit_name_wialonapierror(monkeypatch, client, profile):
         "wialon_session_is_valid",
         lambda sid: True,
     )
-    monkeypatch.setattr(terminusgps_notifier.views, "get_unit", mock_get_unit)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_item",
+        mock_core_search_item,
+        raising=False,
+    )
     client.force_login(profile.user)
 
     response = client.get(

@@ -42,11 +42,6 @@ from terminusgps_notifier.wialon import (
     create_notification,
     generate_act,
     generate_txt,
-    get_geozones,
-    get_items,
-    get_notifications,
-    get_resources,
-    get_unit,
 )
 
 logger = logging.getLogger(__name__)
@@ -327,9 +322,12 @@ def dashboard(request: HtmxHttpRequest) -> HttpResponse:
 def detail_notifications(
     request: HtmxHttpRequest, resource_id: str, notification_id: str
 ) -> HttpResponse:
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_notifications(
-            request.session["wialon_sid"], resource_id, [notification_id]
+        response = session.wialon_api.resource_get_notification_data(
+            **{"itemId": resource_id}
+            if not notification_id
+            else {"itemId": resource_id, "col": [notification_id]}
         )
     except WialonAPIError as error:
         logger.exception(error)
@@ -419,8 +417,11 @@ def select_resources(request: HtmxHttpRequest) -> HttpResponse:
 def select_geofences(
     request: HtmxHttpRequest, resource_id: str
 ) -> HttpResponse:
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_geozones(request.session["wialon_sid"], resource_id)
+        response = session.wialon_api.resource_get_zone_data(
+            **{"itemId": resource_id}
+        )
     except WialonAPIError as error:
         logger.exception(error)
         messages.error(request, error)
@@ -468,13 +469,22 @@ def detail_resources(
 def select_units(request: HtmxHttpRequest) -> HttpResponse:
     if not request.GET.get("resource"):
         raise Http404()
-    wialon_sid = request.session["wialon_sid"]
-    resource_id = str(request.GET.get("resource"))
-    items_type = str(request.GET.get("items_type", "avl_unit"))
-    force_refresh = request.GET.get("refresh") == "on"
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_items(
-            wialon_sid, resource_id, items_type, force_refresh
+        response = session.wialon_api.core_search_items(
+            **{
+                "spec": {
+                    "itemsType": request.GET.get("items_type", "avl_unit"),
+                    "propName": "sys_name,sys_billing_account_guid",
+                    "propValueMask": f"*,{request.GET.get('resource')}",
+                    "propType": "property,property",
+                    "sortType": "sys_name",
+                },
+                "force": int(request.GET.get("refresh", "off") == "on"),
+                "from": 0,
+                "to": 0,
+                "flags": 1,
+            }
         )
     except WialonAPIError as error:
         logger.exception(error)
@@ -498,10 +508,24 @@ def create_notification_step_one(request: HtmxHttpRequest) -> HttpResponse:
         request.session["step_one_data"] = {"un": un, "itemId": itemId}
         return redirect("terminusgps_notifier:create notification step two")
 
-    wialon_sid = request.session["wialon_sid"]
     forced_refresh = request.GET.get("refresh") == "on"
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_resources(wialon_sid, forced_refresh)
+        response = session.wialon_api.core_search_items(
+            **{
+                "spec": {
+                    "itemsType": "avl_resource",
+                    "propName": "sys_name",
+                    "propValueMask": "*",
+                    "propType": "property",
+                    "sortType": "sys_name",
+                },
+                "force": int(forced_refresh),
+                "from": 0,
+                "to": 0,
+                "flags": 1,
+            }
+        )
     except WialonAPIError as error:
         logger.exception(error)
         object_list = []
@@ -632,8 +656,11 @@ def trigger_parameters_form(request: HtmxHttpRequest) -> HttpResponse:
 @persistent_wialon_session
 @htmx_template("terminusgps_notifier/unit_name.html")
 def unit_name(request: HtmxHttpRequest, unit_id: int) -> HttpResponse:
+    session = WialonSession(sid=request.session["wialon_sid"])
     try:
-        response = get_unit(request.session["wialon_sid"], unit_id)
+        response = session.wialon_api.core_search_item(
+            **{"id": unit_id, "flags": 1}
+        )
     except WialonAPIError as error:
         logger.exception(error)
         name = None

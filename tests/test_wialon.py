@@ -16,7 +16,6 @@ from terminusgps_notifier.wialon import (
     generate_txt,
     get_cfield_phone_numbers,
     get_driver_phone_numbers,
-    get_notifications,
     get_phone_numbers_by_id,
     get_phones,
     get_unit,
@@ -400,26 +399,6 @@ def test_get_phones_success(monkeypatch):
     assert len(result) == 2
     assert result[0] == "+11111111111"
     assert result[1] == "+12222222222"
-
-
-@pytest.mark.parametrize("ids", [None, ["1"], ["1", "2", "3"]])
-def test_get_notifications(monkeypatch, ids):
-    def mock_resource_get_notification_data(self, *args, **kwargs):
-        if ids:
-            assert "col" in kwargs
-        return {}
-
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
-    monkeypatch.setattr(
-        wialon.api.Wialon,
-        "resource_get_notification_data",
-        mock_resource_get_notification_data,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
-    )
-    get_notifications("abc123", "1", ids)
 
 
 def test_create_notification(monkeypatch):

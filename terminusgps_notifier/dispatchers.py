@@ -34,13 +34,13 @@ class NotificationDispatcher(ABC):
     @abstractmethod
     async def send_voice(
         self, to_number: str, dry_run: bool = False, **kwargs
-    ) -> str | None:  # pragma: no cover
+    ) -> str | None:
         raise NotImplementedError("Subclasses must implement this method.")
 
     @abstractmethod
     async def send_sms(
         self, to_number: str, dry_run: bool = False, **kwargs
-    ) -> str | None:  # pragma: no cover
+    ) -> str | None:
         raise NotImplementedError("Subclasses must implement this method.")
 
     async def send_notification(

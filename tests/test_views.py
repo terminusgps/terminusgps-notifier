@@ -1,3 +1,4 @@
+import datetime
 from urllib.parse import quote
 
 import pytest
@@ -10,7 +11,10 @@ from django.urls import reverse
 import terminusgps_notifier.decorators
 import terminusgps_notifier.dispatchers
 import terminusgps_notifier.views
-from terminusgps_notifier.forms import NotificationDispatchForm
+from terminusgps_notifier.forms import (
+    NotificationDispatchForm,
+    WialonNotificationTrigger,
+)
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.views import send_notifications
 from terminusgps_notifier.wialon import WialonAPIError
@@ -1264,3 +1268,169 @@ def test_create_notification_step_three_post(
     assert client.session["step_three_data"]["n"] == name
     assert quote(message) in client.session["step_three_data"]["txt"]
     assert method in client.session["step_three_data"]["act"][0]["p"]["url"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_four_get(client, profile):
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step four")
+    )
+
+    assert response.status_code == 200
+    assert "timezones" in response.context_data
+    assert "form" in response.context_data
+
+
+@pytest.mark.django_db(transaction=True)
+@pytest.mark.parametrize(
+    "data",
+    [
+        {
+            "tz": 0,
+            "ma": 0,
+            "mmtd": 3600,
+            "cdt": 0,
+            "mast": 0,
+            "mpst": 0,
+            "cp": 3600,
+            "fl": 0,
+            "la": "en",
+        },
+        {
+            "tz": 0,
+            "ma": 0,
+            "mmtd": 3600,
+            "cdt": 0,
+            "mast": 0,
+            "mpst": 0,
+            "cp": 3600,
+            "fl": 1,
+            "la": "en",
+        },
+        {
+            "tz": 0,
+            "ma": 0,
+            "mmtd": 3600,
+            "cdt": 0,
+            "mast": 0,
+            "mpst": 0,
+            "cp": 3600,
+            "fl": 2,
+            "la": "en",
+        },
+    ],
+)
+def test_create_notification_step_four_post(client, profile, data):
+    client.force_login(profile.user)
+
+    now = datetime.datetime.now()
+    later = now + datetime.timedelta(hours=1)
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step four"),
+        data=data | {"ta": now, "td": later},
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse(
+        "terminusgps_notifier:create notification step review"
+    )
+    assert "step_four_data" in client.session
+    assert "fl" in client.session["step_four_data"]
+    assert client.session["step_four_data"]["fl"] == data["fl"]
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_review_get(monkeypatch, client, profile):
+    def mock_create_notification(sid, params):
+        return
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        terminusgps_notifier.views,
+        "create_notification",
+        mock_create_notification,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:create notification step review")
+    )
+
+    assert "params" in response.context_data
+
+
+def test_trigger_parameters_form_get_without_t_returns_404(client):
+    response = client.get(
+        reverse("terminusgps_notifier:trigger parameters form")
+    )
+    assert response.status_code == 404
+
+
+def test_trigger_parameters_form_invalid_trigger_returns_404(client):
+    response = client.get(
+        reverse("terminusgps_notifier:trigger parameters form"),
+        query_params={"t": "spam"},
+    )
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize(
+    "t", [t for t, _ in WialonNotificationTrigger.choices]
+)
+def test_trigger_parameters_form_valid_trigger(client, t):
+    response = client.get(
+        reverse("terminusgps_notifier:trigger parameters form"),
+        query_params={"t": t},
+    )
+    assert response.status_code == 200
+    assert "form" in response.context_data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_unit_name_success(monkeypatch, client, profile):
+    def mock_get_unit(*args, **kwargs):
+        return {"item": {"nm": "test"}}
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(terminusgps_notifier.views, "get_unit", mock_get_unit)
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:unit name", kwargs={"unit_id": 1})
+    )
+
+    assert response.status_code == 200
+    assert "name" in response.context_data
+    assert response.context_data["name"] == "test"
+
+
+@pytest.mark.django_db(transaction=True)
+def test_unit_name_wialonapierror(monkeypatch, client, profile):
+    def mock_get_unit(*args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(terminusgps_notifier.views, "get_unit", mock_get_unit)
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:unit name", kwargs={"unit_id": 1})
+    )
+
+    assert response.status_code == 200
+    assert "name" in response.context_data
+    assert response.context_data["name"] is None

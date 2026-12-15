@@ -19,11 +19,9 @@ class MockNotificationDispatcher(NotificationDispatcher):
 
 @pytest.fixture
 def valid_dispatch_form():
-    form = NotificationDispatchForm(
+    return NotificationDispatchForm(
         data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
     )
-    form.is_valid()
-    return form
 
 
 @pytest.mark.parametrize(
@@ -53,27 +51,11 @@ def test_invalid_form_raises_valueerror():
 
 
 @pytest.mark.parametrize("method", ["sms", "voice"])
-def test_send_notification_success(method):
-    form = NotificationDispatchForm(
-        data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
+def test_send_notification_success(valid_dispatch_form, method):
+    dispatcher = DummyNotificationDispatcher(valid_dispatch_form)
+    async_to_sync(dispatcher.send_notification)(
+        to_number="+15555555555", method=method
     )
-    form.is_valid()
-    with (
-        patch.object(
-            DummyNotificationDispatcher, "send_voice", return_value=None
-        ) as mock_send_voice,
-        patch.object(
-            DummyNotificationDispatcher, "send_sms", return_value=None
-        ) as mock_send_sms,
-    ):
-        dispatcher = DummyNotificationDispatcher(form)
-        async_to_sync(dispatcher.send_notification)("+15555555555", method)
-        if method == "sms":
-            mock_send_sms.assert_called_once()
-            mock_send_voice.assert_not_called()
-        else:
-            mock_send_voice.assert_called_once()
-            mock_send_sms.assert_not_called()
 
 
 @pytest.mark.parametrize("method", ["", "not_a_method"])

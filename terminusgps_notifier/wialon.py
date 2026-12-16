@@ -124,7 +124,7 @@ def wialon_session_is_valid(sid: str | None = None) -> bool:
         return True
 
 
-def generate_txt(user_id: int | None, message: str) -> str:
+def generate_txt(user_id: int, message: str) -> str:
     return urllib.parse.urlencode(
         {
             "user_id": user_id,
@@ -176,19 +176,6 @@ def validate_e164_phone_number(value: str) -> None:
             code="invalid",
             params={"len": len(value.removeprefix("+"))},
         )
-
-
-def get_session(sid: str) -> WialonSession:
-    """
-    Returns a Wialon API session object based on the provided session id for safely interacting with the Wialon API.
-
-    :param sid: A Wialon API session id.
-    :type sid: str
-    :returns: A resumed Wialon API session.
-    :rtype: :py:obj:`~terminusgps.wialon.session.WialonSession`
-
-    """
-    return WialonSession(sid=sid)
 
 
 def clean_phones(phones: list[str]) -> list[str]:
@@ -329,11 +316,11 @@ def get_cfield_phone_numbers(
 
 
 def create_notification(wialon_sid: str, params: dict) -> dict:
-    session = get_session(wialon_sid)
+    session = WialonSession(sid=wialon_sid)
     return session.wialon_api.resource_update_notification(**params)
 
 
-def get_unit(wialon_sid: str, unit_id: int) -> dict:
-    session = get_session(wialon_sid)
-    params = {"id": unit_id, "flags": 1}
-    return session.wialon_api.core_search_item(**params)
+# def get_unit(wialon_sid: str, unit_id: int) -> dict:
+#     session = WialonSession(sid=wialon_sid)
+#     params = {"id": unit_id, "flags": 1}
+#     return session.wialon_api.core_search_item(**params)

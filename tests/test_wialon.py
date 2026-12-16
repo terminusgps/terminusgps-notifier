@@ -18,7 +18,6 @@ from terminusgps_notifier.wialon import (
     get_driver_phone_numbers,
     get_phone_numbers_by_id,
     get_phones,
-    get_unit,
     validate_e164_phone_number,
     wialon_session_is_valid,
 )
@@ -42,6 +41,7 @@ def logout_failure(self, *args, **kwargs):
 
 
 def test_wialonapierror_code():
+    """Fails if :py:attr:`WialonAPIError.code` wasn't properly set."""
     ns = SimpleNamespace(_code=4)
     err = WialonAPIError(ns)
     assert err.code == 4
@@ -117,6 +117,8 @@ def test_wialonsession_exit_sid(monkeypatch, logout_response):
 
 
 def test_wialon_session_is_valid(monkeypatch):
+    """Fails if :py:obj:`False` was returned for a valid Wialon API session id."""
+
     def mock_avl_evts(self, *args, **kwargs):
         return
 
@@ -125,6 +127,8 @@ def test_wialon_session_is_valid(monkeypatch):
 
 
 def test_wialon_session_is_valid_error_code_1(monkeypatch):
+    """Fails if :py:obj:`True` was returned for an invalid Wialon API session id (code 1)."""
+
     def mock_avl_evts(self, *args, **kwargs):
         raise wialon.api.WialonError(1, "Invalid session")
 
@@ -133,6 +137,8 @@ def test_wialon_session_is_valid_error_code_1(monkeypatch):
 
 
 def test_wialon_session_is_valid_error_code_1003(monkeypatch):
+    """Fails if :py:obj:`True` was returned for an invalid Wialon API session id (code 1003)."""
+
     def mock_avl_evts(self, *args, **kwargs):
         raise wialon.api.WialonError(1003, "Too many requests")
 
@@ -141,6 +147,8 @@ def test_wialon_session_is_valid_error_code_1003(monkeypatch):
 
 
 def test_wialon_session_is_valid_unknown_error(monkeypatch):
+    """Fails if an unhandled :py:exec:`~wialon.api.WialonError` wasn't propagated to the caller."""
+
     def mock_avl_evts(self, *args, **kwargs):
         raise wialon.api.WialonError(6, "Unknown error")
 
@@ -417,22 +425,3 @@ def test_create_notification(monkeypatch):
         wialon.api.Wialon, "core_logout", logout_success, raising=False
     )
     create_notification("abc123", {"callMode": "create", "id": 0})
-
-
-def test_get_unit(monkeypatch):
-    def mock_core_search_item(self, *args, **kwargs):
-        assert "id" in kwargs
-        assert "flags" in kwargs
-        return {}
-
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
-    monkeypatch.setattr(
-        wialon.api.Wialon,
-        "core_search_item",
-        mock_core_search_item,
-        raising=False,
-    )
-    monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
-    )
-    get_unit("abc123", 1)

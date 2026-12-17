@@ -1,5 +1,5 @@
 {
-    description = "A very basic flake";
+    description = "A flake that allows developers to execute end-to-end Playwright tests";
     inputs = {
         flake-parts.url = "github:hercules-ci/flake-parts";
         nixpkgs.url = "https://channels.nixos.org/nixos-unstable/nixexprs.tar.zst";
@@ -14,6 +14,8 @@
                 shellHook = ''
                     export PLAYWRIGHT_BROWSERS_PATH=${pkgs.playwright-driver.browsers}
                     export PLAYWRIGHT_SKIP_VALIDATE_HOST_REQUIREMENTS=true
+                    export UV_PYTHON_PREFERENCE=only-managed
+                    export DJANGO_ALLOW_ASYNC_UNSAFE=true
                 '';
             };
         };

@@ -318,9 +318,3 @@ def get_cfield_phone_numbers(
 def create_notification(wialon_sid: str, params: dict) -> dict:
     session = WialonSession(sid=wialon_sid)
     return session.wialon_api.resource_update_notification(**params)
-
-
-# def get_unit(wialon_sid: str, unit_id: int) -> dict:
-#     session = WialonSession(sid=wialon_sid)
-#     params = {"id": unit_id, "flags": 1}
-#     return session.wialon_api.core_search_item(**params)

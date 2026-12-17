@@ -143,7 +143,7 @@ def test_command_success(monkeypatch, client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_wialonapierror(monkeypatch, client, profile):
+def test_command_wialonapierror(monkeypatch, caplog, client, profile):
     """Fails if 500 wasn't returned after an unexpected Wialon API error."""
 
     def mock_unit_exec_cmd(self, *args, **kwargs):
@@ -164,6 +164,7 @@ def test_command_wialonapierror(monkeypatch, client, profile):
     )
 
     assert response.status_code == 500
+    assert "Unknown error" in caplog.messages
 
 
 @pytest.mark.django_db(transaction=True)
@@ -182,11 +183,12 @@ def test_command_no_profile_returns_404(client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_no_token_returns_403(client, profile):
+def test_command_no_token_returns_403(caplog, client, profile):
     """Fails if 403 wasn't returned for a profile without a Wialon API token."""
     profile.token = None
     profile.save()
     profile.refresh_from_db()
+
     response = client.post(
         reverse("terminusgps_notifier:command", kwargs={"unit_id": 1}),
         data={
@@ -196,7 +198,12 @@ def test_command_no_token_returns_403(client, profile):
             "command": "test",
         },
     )
+
     assert response.status_code == 403
+    assert (
+        f"Failed to retrieve token for user '{profile.user}'"
+        in caplog.messages
+    )
 
 
 def test_notify_invalid_method_returns_404(client):
@@ -206,6 +213,7 @@ def test_notify_invalid_method_returns_404(client):
             "terminusgps_notifier:notify", kwargs={"method": "not_a_method"}
         )
     )
+
     assert response.status_code == 404
 
 
@@ -1349,7 +1357,7 @@ def test_create_notification_step_four_post(client, profile, data):
 
 @pytest.mark.django_db(transaction=True)
 def test_create_notification_step_review_get(monkeypatch, client, profile):
-    def mock_create_notification(sid, params):
+    def mock_resource_update_notification(sid, params):
         return
 
     monkeypatch.setattr(
@@ -1358,9 +1366,10 @@ def test_create_notification_step_review_get(monkeypatch, client, profile):
         lambda sid: True,
     )
     monkeypatch.setattr(
-        terminusgps_notifier.views,
-        "create_notification",
-        mock_create_notification,
+        wialon.api.Wialon,
+        "resource_update_notification",
+        mock_resource_update_notification,
+        raising=False,
     )
     client.force_login(profile.user)
 

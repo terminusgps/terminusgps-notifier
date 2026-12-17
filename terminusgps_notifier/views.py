@@ -39,7 +39,6 @@ from terminusgps_notifier.models import Profile
 from terminusgps_notifier.wialon import (
     WialonAPIError,
     WialonSession,
-    create_notification,
     generate_act,
     generate_txt,
 )
@@ -614,12 +613,12 @@ def create_notification_step_review(request: HtmxHttpRequest) -> HttpResponse:
         return step_one | step_two | step_three | step_four | schedules
 
     params = get_wialon_api_parameters(request)
-    wialon_sid = request.session["wialon_sid"]
     params["id"] = 0
     params["callMode"] = "create"
+    session = WialonSession(sid=request.session["wialon_sid"])
     if request.method == "POST":
         try:
-            create_notification(wialon_sid, params)
+            session.wialon_api.resource_update_notification(**params)
         except WialonAPIError as error:
             logger.exception(error)
             messages.error(request, error)
@@ -633,8 +632,7 @@ def create_notification_step_review(request: HtmxHttpRequest) -> HttpResponse:
                 "terminusgps_notifier:detail resources",
                 resource_id=params["itemId"],
             )
-    context = {"params": params}
-    return TemplateResponse(request, request.template_name, context)
+    return TemplateResponse(request, request.template_name, {"params": params})
 
 
 @require_GET

@@ -14,7 +14,6 @@ from terminusgps_notifier.decorators import (
     get_wialon_api_token_from_user,
     persistent_wialon_session,
 )
-from terminusgps_notifier.models import Profile
 
 
 def login_success(self, *args, **kwargs):
@@ -26,19 +25,7 @@ def login_success(self, *args, **kwargs):
     }
 
 
-def logout_success(self, *args, **kwargs):
-    return {"error": 0}
-
-
-@pytest.fixture
-def profile(django_user_model):
-    user = django_user_model.objects.create_user(
-        username="testuser", password="super_secure_password1!"
-    )
-    return Profile.objects.create(user=user)
-
-
-@pytest.fixture
+@pytest.fixture(scope="function")
 def http_request():
     factory = RequestFactory()
     request = factory.get("/")

@@ -100,6 +100,7 @@ dev = [
     "pytest>=9.2.0",
     "pytest-django[django]>=4.14.0",
     "pytest-cov>=7.1.0",
+    "pytest-asyncio>=1.5.0",
 ]
 docs = [
     "autoclasstoc>=1.7.0",

@@ -1,5 +1,5 @@
 import datetime
-from urllib.parse import quote
+from urllib.parse import quote, urlencode
 
 import pytest
 import wialon.api
@@ -1357,7 +1357,7 @@ def test_create_notification_step_four_post(client, profile, data):
 
 @pytest.mark.django_db(transaction=True)
 def test_create_notification_step_review_get(monkeypatch, client, profile):
-    def mock_resource_update_notification(sid, params):
+    def mock_resource_update_notification(self, *args, **kwargs):
         return
 
     monkeypatch.setattr(
@@ -1378,6 +1378,123 @@ def test_create_notification_step_review_get(monkeypatch, client, profile):
     )
 
     assert "params" in response.context_data
+
+
+@pytest.mark.django_db(transaction=True)
+def test_create_notification_step_review_success(monkeypatch, client, profile):
+    def mock_resource_update_notification(self, *args, **kwargs):
+        assert "itemId" in kwargs
+        assert "un" in kwargs
+        assert "trg" in kwargs
+        assert "txt" in kwargs
+        assert "act" in kwargs
+        assert "ta" in kwargs
+        assert "td" in kwargs
+        assert "tz" in kwargs
+        assert "ma" in kwargs
+        assert "mmtd" in kwargs
+        assert "cdt" in kwargs
+        assert "mast" in kwargs
+        assert "mpst" in kwargs
+        assert "cp" in kwargs
+        assert "fl" in kwargs
+        assert "la" in kwargs
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_update_notification",
+        mock_resource_update_notification,
+        raising=False,
+    )
+    client.force_login(profile.user)
+
+    session = client.session
+    session["step_one_data"] = {"itemId": 1, "un": [1, 2, 3]}
+    session["step_two_data"] = {"trg": {"t": "alarm", "p": {}}}
+    session["step_three_data"] = {
+        "txt": urlencode(
+            {
+                "user_id": 1,
+                "unit_id": "%UNIT_ID%",
+                "message": "test",
+                "msg_time_int": "%MSG_TIME_INT%",
+                "location": "%LOCATION%",
+                "unit_name": "%UNIT%",
+            },
+            safe="%",
+            quote_via=quote,
+        ),
+        "act": [
+            {
+                "t": "push_messages",
+                "p": {
+                    "url": "https://api.terminusgps.com/v3/notify/sms/",
+                    "get": 0,
+                },
+            }
+        ],
+    }
+    session["step_four_data"] = {
+        "ta": 0,
+        "td": 0,
+        "tz": 0,
+        "ma": 0,
+        "mmtd": 0,
+        "cdt": 0,
+        "mast": 0,
+        "mpst": 0,
+        "cp": 0,
+        "fl": 0,
+        "la": "en",
+    }
+    session.save()
+
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step review"),
+        data={},
+    )
+
+    assert response.status_code == 302
+    assert response.url == reverse(
+        "terminusgps_notifier:detail resources", kwargs={"resource_id": 1}
+    )
+    assert "step_one_data" not in client.session
+    assert "step_two_data" not in client.session
+    assert "step_three_data" not in client.session
+    assert "step_four_data" not in client.session
+
+
+def test_create_notification_step_review_wialonapierror(
+    monkeypatch, caplog, client, profile
+):
+    def mock_resource_update_notification(self, *args, **kwargs):
+        raise WialonAPIError("Unknown error")
+
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "resource_update_notification",
+        mock_resource_update_notification,
+        raising=False,
+    )
+    client.force_login(profile.user)
+
+    response = client.post(
+        reverse("terminusgps_notifier:create notification step review"),
+        data={},
+    )
+
+    assert response.status_code == 200
+    assert "Unknown error" in caplog.messages
 
 
 def test_trigger_parameters_form_get_without_t_returns_404(client):

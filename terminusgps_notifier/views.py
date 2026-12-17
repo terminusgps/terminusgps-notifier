@@ -613,8 +613,7 @@ def create_notification_step_review(request: HtmxHttpRequest) -> HttpResponse:
         return step_one | step_two | step_three | step_four | schedules
 
     params = get_wialon_api_parameters(request)
-    params["id"] = 0
-    params["callMode"] = "create"
+    params.update({"id": 0, "callMode": "create"})
     session = WialonSession(sid=request.session["wialon_sid"])
     if request.method == "POST":
         try:

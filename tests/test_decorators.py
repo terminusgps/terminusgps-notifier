@@ -39,8 +39,10 @@ def http_request():
 def test_persistent_wialon_session_valid_session_continued(
     monkeypatch, http_request
 ):
+    """Fails if a valid Wialon API session wasn't continued."""
+
     @persistent_wialon_session
-    def test_func(http_request):
+    def decorated_view(http_request):
         return HttpResponse(status=200)
 
     monkeypatch.setattr(
@@ -49,7 +51,7 @@ def test_persistent_wialon_session_valid_session_continued(
         lambda sid: True,
     )
 
-    response = test_func(http_request)
+    response = decorated_view(http_request)
 
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == "abc123"
@@ -58,8 +60,10 @@ def test_persistent_wialon_session_valid_session_continued(
 def test_persistent_wialon_session_invalid_session_with_token_refreshed(
     monkeypatch, http_request
 ):
+    """Fails if an invalid Wialon API session wasn't refreshed."""
+
     @persistent_wialon_session
-    def test_func(http_request):
+    def decorated_view(http_request):
         return HttpResponse(status=200)
 
     monkeypatch.setattr(
@@ -74,7 +78,7 @@ def test_persistent_wialon_session_invalid_session_with_token_refreshed(
     )
     monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
 
-    response = test_func(http_request)
+    response = decorated_view(http_request)
 
     assert response.status_code == 200
     assert http_request.session["wialon_sid"] == login_success(...)["eid"]
@@ -83,8 +87,10 @@ def test_persistent_wialon_session_invalid_session_with_token_refreshed(
 def test_persistent_wialon_session_invalid_session_no_token_redirects(
     monkeypatch, http_request
 ):
+    """Fails if an invalid Wialon API session with no user API token saved doesn't redirect."""
+
     @persistent_wialon_session
-    def test_func(http_request):
+    def decorated_view(http_request):
         return HttpResponse(status=200)
 
     monkeypatch.setattr(
@@ -98,7 +104,7 @@ def test_persistent_wialon_session_invalid_session_no_token_redirects(
         lambda *args, **kwargs: None,
     )
 
-    response = test_func(http_request)
+    response = decorated_view(http_request)
 
     assert response.status_code == 302
     assert "wialon_sid" not in http_request.session
@@ -106,6 +112,7 @@ def test_persistent_wialon_session_invalid_session_no_token_redirects(
 
 @pytest.mark.django_db(transaction=True)
 def test_get_wialon_api_token_from_user_no_profile(django_user_model):
+    """Fails if :py:exec:`Http404` isn't returned for a non-existent user."""
     user = django_user_model.objects.create_user(
         username="".join(random.choices(string.ascii_lowercase, k=24)),
         password="super_secure_password1!",
@@ -116,6 +123,7 @@ def test_get_wialon_api_token_from_user_no_profile(django_user_model):
 
 @pytest.mark.django_db(transaction=True)
 def test_get_wialon_api_token_from_user_no_token(profile):
+    """Fails if :py:obj:`None` wasn't returned for a profile without a token."""
     profile.token = None
     profile.save(update_fields=["token"])
     profile.refresh_from_db()
@@ -125,6 +133,7 @@ def test_get_wialon_api_token_from_user_no_token(profile):
 
 @pytest.mark.django_db(transaction=True)
 def test_get_wialon_api_token_from_user_success(profile):
+    """Fails if the existing Wialon API token wasn't retrieved."""
     profile.set_wialon_api_token_and_save("abc123")
     profile.refresh_from_db()
     result = get_wialon_api_token_from_user(profile.user)

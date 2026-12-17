@@ -1,17 +1,9 @@
 import pytest
 
-from terminusgps_notifier.models import DispatchLog, Profile
+from terminusgps_notifier.models import DispatchLog
 
 
-@pytest.fixture
-def profile(django_user_model):
-    user = django_user_model.objects.create_user(
-        username="testuser", password="super_secure_password1!"
-    )
-    return Profile.objects.create(user=user)
-
-
-@pytest.fixture
+@pytest.fixture(scope="function")
 def dispatchlog(profile):
     return DispatchLog.objects.create(
         user_id=profile.user.pk,

@@ -5,7 +5,6 @@ import pytest
 import wialon.api
 from django.http import HttpResponse
 from django.http.response import sync_to_async
-from django.test import Client
 from django.urls import reverse
 
 import terminusgps_notifier.decorators
@@ -31,27 +30,6 @@ def login_success(self, *args, **kwargs):
 
 def logout_success(self, *args, **kwargs):
     return {"error": 0}
-
-
-@pytest.fixture
-def client():
-    """Creates a test HTTP client."""
-    return Client()
-
-
-@pytest.fixture
-def profile(django_user_model):
-    """
-    Creates a test user and profile.
-
-    Username: 'testuser'
-    Password: 'super_secure_password1!'
-
-    """
-    user = django_user_model.objects.create_user(
-        username="testuser", password="super_secure_password1!"
-    )
-    return Profile.objects.create(user=user)
 
 
 def test_send_notifications_all_dispatchers_fail(monkeypatch):

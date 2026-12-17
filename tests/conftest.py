@@ -1,6 +1,13 @@
 import pytest
+from django.test import Client
 
 from terminusgps_notifier.models import Profile
+
+
+@pytest.fixture
+def client():
+    """Creates a test HTTP client."""
+    return Client()
 
 
 @pytest.fixture(scope="function")

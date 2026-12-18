@@ -4,7 +4,7 @@ from django.test import Client
 from terminusgps_notifier.models import Profile
 
 
-@pytest.fixture(scope="module")
+@pytest.fixture(scope="session")
 def client():
     """Creates a test HTTP client."""
     return Client()

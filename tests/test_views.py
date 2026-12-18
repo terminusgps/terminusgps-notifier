@@ -32,7 +32,14 @@ def logout_success(self, *args, **kwargs):
     return {"error": 0}
 
 
-def test_send_notifications_all_dispatchers_fail(monkeypatch):
+@pytest.fixture(scope="module")
+def dispatch_form():
+    return NotificationDispatchForm(
+        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
+    )
+
+
+def test_send_notifications_all_dispatchers_fail(monkeypatch, dispatch_form):
     @sync_to_async
     def mock_send_notification(self, *args, **kwargs):
         raise Exception
@@ -42,21 +49,19 @@ def test_send_notifications_all_dispatchers_fail(monkeypatch):
         "send_notification",
         mock_send_notification,
     )
-    form = NotificationDispatchForm(
-        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
-    )
-    form.is_valid()
     response = send_notifications(
         method="sms",
         phones=["+15555555555"],
         dispatchers=[
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form)
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
+                dispatch_form
+            )
         ],
     )
     assert response.status_code == 500
 
 
-def test_send_notification_one_dispatcher_fails(monkeypatch):
+def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
     class AnotherDummyNotificationDispatcher(
         terminusgps_notifier.dispatchers.DummyNotificationDispatcher
     ):
@@ -70,10 +75,6 @@ def test_send_notification_one_dispatcher_fails(monkeypatch):
     def mock_send_notification_failure(self, *args, **kwargs):
         raise Exception
 
-    form = NotificationDispatchForm(
-        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
-    )
-    form.is_valid()
     monkeypatch.setattr(
         terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
         "send_notification",
@@ -88,7 +89,7 @@ def test_send_notification_one_dispatcher_fails(monkeypatch):
     response = send_notifications(
         method="sms",
         phones=["+15555555555"],
-        dispatchers=[AnotherDummyNotificationDispatcher(form)],
+        dispatchers=[AnotherDummyNotificationDispatcher(dispatch_form)],
     )
     assert response.status_code == 200
 
@@ -96,14 +97,16 @@ def test_send_notification_one_dispatcher_fails(monkeypatch):
         method="sms",
         phones=["+15555555555"],
         dispatchers=[
-            AnotherDummyNotificationDispatcher(form),
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form),
+            AnotherDummyNotificationDispatcher(dispatch_form),
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
+                dispatch_form
+            ),
         ],
     )
     assert response.status_code == 200
 
 
-def test_send_notifications_success(monkeypatch):
+def test_send_notifications_success(monkeypatch, dispatch_form):
     @sync_to_async
     def mock_send_notification(self, *args, **kwargs):
         return
@@ -113,15 +116,13 @@ def test_send_notifications_success(monkeypatch):
         "send_notification",
         mock_send_notification,
     )
-    form = NotificationDispatchForm(
-        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
-    )
-    form.is_valid()
     response = send_notifications(
         method="sms",
         phones=["+15555555555"],
         dispatchers=[
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form)
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
+                dispatch_form
+            )
         ],
     )
     assert response.status_code == 200
@@ -448,6 +449,7 @@ def test_wialon_login_url(client):
         ),
     ],
 )
+@pytest.mark.django_db(transaction=True)
 def test_home_template(client, headers, template_name):
     """Fails if the view doesn't return 200 or used an unexpected template."""
     response = client.get(
@@ -1542,6 +1544,7 @@ def test_trigger_parameters_form_get_with_invalid_trigger_returns_404(client):
 @pytest.mark.parametrize(
     "trigger", [t for t, _ in WialonNotificationTrigger.choices]
 )
+@pytest.mark.django_db(transaction=True)
 def test_trigger_parameters_form_context(client, trigger):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),

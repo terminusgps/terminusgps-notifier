@@ -20,6 +20,11 @@ def logout_success():
 
 
 @pytest.fixture(scope="session")
+def logout_failure():
+    return {"error": 1}
+
+
+@pytest.fixture(scope="session")
 def client():
     """Creates a test HTTP client."""
     return Client()

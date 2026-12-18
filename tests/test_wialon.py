@@ -102,11 +102,29 @@ def test_wialonsession_enter_token_provided(monkeypatch):
     assert session.gis_sid == "gis_sid"
 
 
-@pytest.mark.parametrize("logout_response", [logout_success, logout_failure])
-def test_wialonsession_exit_sid(monkeypatch, logout_response):
+def test_wialonsession_exit_sid(monkeypatch, logout_success):
     """Fails if :py:meth:`__exit__()` doesn't set :py:attr:`id` to :py:obj:`None`."""
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_response, raising=False
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    assert session.id
+
+    session.__exit__()
+
+    assert session.id is None
+
+
+def test_wialonsession_exit_sid_failure(monkeypatch, logout_failure):
+    """Fails if :py:meth:`__exit__()` doesn't set :py:attr:`id` to :py:obj:`None`."""
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_failure,
+        raising=False,
     )
     session = WialonSession(sid="abc123")
     assert session.id

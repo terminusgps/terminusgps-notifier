@@ -16,15 +16,6 @@ from terminusgps_notifier.decorators import (
 )
 
 
-def login_success(self, *args, **kwargs):
-    return {
-        "eid": "sid",
-        "au": "testuser",
-        "user": {"id": 1},
-        "gis_sid": "gis_sid",
-    }
-
-
 @pytest.fixture(scope="function")
 def http_request():
     factory = RequestFactory()
@@ -58,7 +49,7 @@ def test_persistent_wialon_session_valid_session_continued(
 
 
 def test_persistent_wialon_session_invalid_session_with_token_refreshed(
-    monkeypatch, http_request
+    monkeypatch, http_request, login_success
 ):
     """Fails if an invalid Wialon API session wasn't refreshed."""
 
@@ -76,12 +67,16 @@ def test_persistent_wialon_session_invalid_session_with_token_refreshed(
         "get_wialon_api_token_from_user",
         lambda *args, **kwargs: "super_secure_token1!",
     )
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
 
     response = decorated_view(http_request)
 
     assert response.status_code == 200
-    assert http_request.session["wialon_sid"] == login_success(...)["eid"]
+    assert http_request.session["wialon_sid"] == login_success["eid"]
 
 
 def test_persistent_wialon_session_invalid_session_no_token_redirects(

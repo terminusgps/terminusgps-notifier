@@ -56,6 +56,53 @@ def test_send_notifications_all_dispatchers_fail(monkeypatch):
     assert response.status_code == 500
 
 
+def test_send_notification_one_dispatcher_fails(monkeypatch):
+    class AnotherDummyNotificationDispatcher(
+        terminusgps_notifier.dispatchers.DummyNotificationDispatcher
+    ):
+        pass
+
+    @sync_to_async
+    def mock_send_notification_success(self, *args, **kwargs):
+        return
+
+    @sync_to_async
+    def mock_send_notification_failure(self, *args, **kwargs):
+        raise Exception
+
+    form = NotificationDispatchForm(
+        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
+    )
+    form.is_valid()
+    monkeypatch.setattr(
+        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
+        "send_notification",
+        mock_send_notification_failure,
+    )
+    monkeypatch.setattr(
+        AnotherDummyNotificationDispatcher,
+        "send_notification",
+        mock_send_notification_success,
+    )
+
+    response = send_notifications(
+        method="sms",
+        phones=["+15555555555"],
+        dispatchers=[AnotherDummyNotificationDispatcher(form)],
+    )
+    assert response.status_code == 200
+
+    response = send_notifications(
+        method="sms",
+        phones=["+15555555555"],
+        dispatchers=[
+            AnotherDummyNotificationDispatcher(form),
+            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(form),
+        ],
+    )
+    assert response.status_code == 200
+
+
 def test_send_notifications_success(monkeypatch):
     @sync_to_async
     def mock_send_notification(self, *args, **kwargs):

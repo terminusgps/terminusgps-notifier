@@ -5,6 +5,21 @@ from terminusgps_notifier.models import Profile
 
 
 @pytest.fixture(scope="session")
+def login_success():
+    return {
+        "eid": "sid",
+        "au": "test",
+        "user": {"id": 1},
+        "gis_sid": "gis_sid",
+    }
+
+
+@pytest.fixture(scope="session")
+def logout_success():
+    return {"error": 0}
+
+
+@pytest.fixture(scope="session")
 def client():
     """Creates a test HTTP client."""
     return Client()

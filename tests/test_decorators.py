@@ -76,16 +76,7 @@ def test_persistent_wialon_session_invalid_session_with_token_refreshed(
         "get_wialon_api_token_from_user",
         lambda *args, **kwargs: "super_secure_token1!",
     )
-    monkeypatch.setattr(
-        wialon.api.Wialon,
-        "token_login",
-        lambda self, *args, **kwargs: {
-            "eid": "sid",
-            "au": "test",
-            "user": {"id": 1},
-            "gis_sid": "gis_sid",
-        },
-    )
+    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
 
     response = decorated_view(http_request)
 

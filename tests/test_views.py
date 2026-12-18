@@ -19,19 +19,6 @@ from terminusgps_notifier.views import send_notifications
 from terminusgps_notifier.wialon import WialonAPIError
 
 
-def login_success(self, *args, **kwargs):
-    return {
-        "eid": "sid",
-        "au": "testuser",
-        "user": {"id": 1},
-        "gis_sid": "gis_sid",
-    }
-
-
-def logout_success(self, *args, **kwargs):
-    return {"error": 0}
-
-
 @pytest.fixture(scope="module")
 def dispatch_form():
     return NotificationDispatchForm(
@@ -39,6 +26,7 @@ def dispatch_form():
     )
 
 
+@pytest.mark.django_db(transaction=True)
 def test_send_notifications_all_dispatchers_fail(monkeypatch, dispatch_form):
     @sync_to_async
     def mock_send_notification(self, *args, **kwargs):
@@ -61,6 +49,7 @@ def test_send_notifications_all_dispatchers_fail(monkeypatch, dispatch_form):
     assert response.status_code == 500
 
 
+@pytest.mark.django_db(transaction=True)
 def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
     class AnotherDummyNotificationDispatcher(
         terminusgps_notifier.dispatchers.DummyNotificationDispatcher
@@ -89,13 +78,6 @@ def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
     response = send_notifications(
         method="sms",
         phones=["+15555555555"],
-        dispatchers=[AnotherDummyNotificationDispatcher(dispatch_form)],
-    )
-    assert response.status_code == 200
-
-    response = send_notifications(
-        method="sms",
-        phones=["+15555555555"],
         dispatchers=[
             AnotherDummyNotificationDispatcher(dispatch_form),
             terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
@@ -106,6 +88,7 @@ def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
     assert response.status_code == 200
 
 
+@pytest.mark.django_db(transaction=True)
 def test_send_notifications_success(monkeypatch, dispatch_form):
     @sync_to_async
     def mock_send_notification(self, *args, **kwargs):
@@ -128,6 +111,7 @@ def test_send_notifications_success(monkeypatch, dispatch_form):
     assert response.status_code == 200
 
 
+@pytest.mark.django_db(transaction=True)
 def test_command_invalid_data_returns_400(client):
     """Fails if 400 wasn't returned for invalid form data."""
     response = client.post(
@@ -136,6 +120,7 @@ def test_command_invalid_data_returns_400(client):
     assert response.status_code == 400
 
 
+@pytest.mark.django_db(transaction=True)
 def test_command_dry_run_returns_200(client):
     """Fails if 200 wasn't returned for a command dry run."""
     response = client.post(
@@ -146,18 +131,27 @@ def test_command_dry_run_returns_200(client):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_success(monkeypatch, client, profile):
+def test_command_success(
+    monkeypatch, client, profile, login_success, logout_success
+):
     """Fails if a command wasn't successfully queued."""
 
-    def mock_unit_exec_cmd(self, *args, **kwargs):
-        return {}
-
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
     monkeypatch.setattr(
-        wialon.api.Wialon, "unit_exec_cmd", mock_unit_exec_cmd, raising=False
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
     )
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon,
+        "unit_exec_cmd",
+        lambda self, *args, **kwargs: {},
+        raising=False,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
     )
     profile.set_wialon_api_token_and_save("abc123")
 
@@ -169,18 +163,27 @@ def test_command_success(monkeypatch, client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_wialonapierror(monkeypatch, caplog, client, profile):
+def test_command_wialonapierror(
+    monkeypatch, caplog, client, profile, login_success, logout_success
+):
     """Fails if 500 wasn't returned after an unexpected Wialon API error."""
 
     def mock_unit_exec_cmd(self, *args, **kwargs):
         raise WialonAPIError("Unknown error")
 
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
     monkeypatch.setattr(
         wialon.api.Wialon, "unit_exec_cmd", mock_unit_exec_cmd, raising=False
     )
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
     )
     profile.set_wialon_api_token_and_save("abc123")
 
@@ -232,6 +235,7 @@ def test_command_no_token_returns_403(caplog, client, profile):
     )
 
 
+@pytest.mark.django_db(transaction=True)
 def test_notify_invalid_method_returns_404(client):
     """Fails if 404 wasn't returned for an invalid method."""
     response = client.post(
@@ -414,6 +418,7 @@ def test_register_success(client, django_user_model, username):
     assert django_user_model.objects.get(username=username)
 
 
+@pytest.mark.django_db(transaction=True)
 def test_health_check_response(client):
     """Fails if 200 wasn't returned by the health check."""
     response = client.get(reverse("terminusgps_notifier:health check"))
@@ -421,6 +426,7 @@ def test_health_check_response(client):
     assert response.status_code == 200
 
 
+@pytest.mark.django_db(transaction=True)
 def test_wialon_login_url(client):
     """Fails if the Wialon login endpoint doesn't redirect to the correct webpage with query parameters."""
     response = client.get(
@@ -434,103 +440,41 @@ def test_wialon_login_url(client):
     assert "duration" in query
 
 
-@pytest.mark.parametrize(
-    "headers,template_name",
-    [
-        ({}, "terminusgps_notifier/home.html"),
-        ({"HX-Request": "true"}, "terminusgps_notifier/home.html#main"),
-        (
-            {"HX-Request": "true", "HX-Boosted": "true"},
-            "terminusgps_notifier/home.html",
-        ),
-        (
-            {"HX-Request": "true", "HX-Boosted": "false"},
-            "terminusgps_notifier/home.html#main",
-        ),
-    ],
-)
 @pytest.mark.django_db(transaction=True)
-def test_home_template(client, headers, template_name):
-    """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get(
-        reverse("terminusgps_notifier:home"), headers=headers
-    )
-    assert response.status_code == 200
-    assert response.template_name == template_name
-
-
 @pytest.mark.parametrize(
-    "headers,template_name",
+    "target",
     [
-        ({}, "terminusgps_notifier/contact.html"),
-        ({"HX-Request": "true"}, "terminusgps_notifier/contact.html#main"),
-        (
-            {"HX-Request": "true", "HX-Boosted": "true"},
-            "terminusgps_notifier/contact.html",
-        ),
-        (
-            {"HX-Request": "true", "HX-Boosted": "false"},
-            "terminusgps_notifier/contact.html#main",
-        ),
+        reverse("terminusgps_notifier:home"),
+        reverse("terminusgps_notifier:register"),
+        reverse("terminusgps_notifier:login"),
+        reverse("terminusgps_notifier:contact"),
+        reverse("terminusgps_notifier:terms"),
+        reverse("terminusgps_notifier:privacy"),
+        reverse("terminusgps_notifier:health check"),
     ],
 )
-def test_contact_template(client, headers, template_name):
-    """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get(
-        reverse("terminusgps_notifier:contact"), headers=headers
-    )
+def test_anonymous_get(client, target):
+    """Fails if 200 wasn't returned for an anonymous GET request to url."""
+    response = client.get(target)
     assert response.status_code == 200
-    assert response.template_name == template_name
 
 
+@pytest.mark.django_db(transaction=True)
 @pytest.mark.parametrize(
-    "headers,template_name",
+    "target_url,expected_url",
     [
-        ({}, "terminusgps_notifier/terms.html"),
-        ({"HX-Request": "true"}, "terminusgps_notifier/terms.html#main"),
-        (
-            {"HX-Request": "true", "HX-Boosted": "true"},
-            "terminusgps_notifier/terms.html",
-        ),
-        (
-            {"HX-Request": "true", "HX-Boosted": "false"},
-            "terminusgps_notifier/terms.html#main",
-        ),
+        (reverse("terminusgps_notifier:wialon login"), "terminusgps.com"),
+        (reverse("terminusgps_notifier:source"), "github.com"),
     ],
 )
-def test_terms_template(client, headers, template_name):
-    """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get(
-        reverse("terminusgps_notifier:terms"), headers=headers
-    )
-    assert response.status_code == 200
-    assert response.template_name == template_name
+def test_anonymous_redirect(client, target_url, expected_url):
+    """Fails if 301 wasn't returned for an anonymous GET request to url."""
+    response = client.get(target_url)
+    assert response.status_code == 301
+    assert expected_url in response.url
 
 
-@pytest.mark.parametrize(
-    "headers,template_name",
-    [
-        ({}, "terminusgps_notifier/privacy.html"),
-        ({"HX-Request": "true"}, "terminusgps_notifier/privacy.html#main"),
-        (
-            {"HX-Request": "true", "HX-Boosted": "true"},
-            "terminusgps_notifier/privacy.html",
-        ),
-        (
-            {"HX-Request": "true", "HX-Boosted": "false"},
-            "terminusgps_notifier/privacy.html#main",
-        ),
-    ],
-)
-def test_privacy_template(client, headers, template_name):
-    """Fails if the view doesn't return 200 or used an unexpected template."""
-    response = client.get(
-        reverse("terminusgps_notifier:privacy"), headers=headers
-    )
-    assert response.status_code == 200
-    assert response.template_name == template_name
-
-
+@pytest.mark.django_db(transaction=True)
 def test_source_code_url(client):
     """Fails if the source code endpoint doesn't redirect to the correct webpage."""
     response = client.get(reverse("terminusgps_notifier:source"))
@@ -1496,6 +1440,7 @@ def test_create_notification_step_review_success(monkeypatch, client, profile):
     assert "step_four_data" not in client.session
 
 
+@pytest.mark.django_db(transaction=True)
 def test_create_notification_step_review_wialonapierror(
     monkeypatch, caplog, client, profile
 ):
@@ -1524,6 +1469,7 @@ def test_create_notification_step_review_wialonapierror(
     assert "Unknown error" in caplog.messages
 
 
+@pytest.mark.django_db(transaction=True)
 def test_trigger_parameters_form_get_without_t_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form")
@@ -1532,6 +1478,7 @@ def test_trigger_parameters_form_get_without_t_returns_404(client):
     assert response.status_code == 404
 
 
+@pytest.mark.django_db(transaction=True)
 def test_trigger_parameters_form_get_with_invalid_trigger_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),

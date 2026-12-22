@@ -171,10 +171,11 @@ def clean_phones(phones: list[str]) -> list[str]:
     for phone in phones:
         try:
             validate_e164_phone_number(phone)
-            cleaned.append(phone)
         except ValidationError as e:
             logger.exception(e)
             continue
+        else:
+            cleaned.append(phone)
     return cleaned
 
 

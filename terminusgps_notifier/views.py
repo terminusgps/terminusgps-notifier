@@ -129,10 +129,11 @@ def notify(request: HttpRequest, method: str) -> HttpResponse:
         dispatchers = get_dispatchers(form, method)
         response = send_notifications(method, phones, dispatchers)
         if response.status_code == 200:
-            profile.update_messages_count_and_save(len(phones))
+            num_messages = len(phones)
+            profile.update_messages_count_and_save(num_messages)
             logger.debug(
                 "Successfully dispatched %s messages to #%s",
-                len(phones),
+                num_messages,
                 unit_id,
             )
         return response

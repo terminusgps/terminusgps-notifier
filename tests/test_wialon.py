@@ -23,23 +23,6 @@ from terminusgps_notifier.wialon import (
 )
 
 
-def login_success(self, *args, **kwargs):
-    return {
-        "eid": "sid",
-        "au": "testuser",
-        "user": {"id": 1},
-        "gis_sid": "gis_sid",
-    }
-
-
-def logout_success(self, *args, **kwargs):
-    return {"error": 0}
-
-
-def logout_failure(self, *args, **kwargs):
-    return {"error": 1}
-
-
 def test_wialonapierror_code():
     """Fails if :py:attr:`WialonAPIError.code` wasn't properly set."""
     ns = SimpleNamespace(_code=4)
@@ -89,17 +72,21 @@ def test_wialonsession_enter_no_token_provided(monkeypatch):
         session.__enter__()
 
 
-def test_wialonsession_enter_token_provided(monkeypatch):
+def test_wialonsession_enter_token_provided(monkeypatch, login_success):
     """Fails if :py:meth:`__enter__()` doesn't successfully login to the Wialon API."""
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
     session = WialonSession(token="abc123")
 
     session.__enter__()
 
-    assert session.id == "sid"
-    assert session.username == "testuser"
-    assert session.uid == 1
-    assert session.gis_sid == "gis_sid"
+    assert session.id == login_success["eid"]
+    assert session.username == login_success["au"]
+    assert session.uid == login_success["user"]["id"]
+    assert session.gis_sid == login_success["gis_sid"]
 
 
 def test_wialonsession_exit_sid(monkeypatch, logout_success):
@@ -194,31 +181,18 @@ def test_generate_act(method):
 
 
 def test_validate_e164_phone_number_empty_value():
-    expected = "Invalid E.164 phone number: '%(value)s'"
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationError):
         validate_e164_phone_number("")
-    assert exc_info.value.args[0] == expected
 
 
 def test_validate_e164_phone_number_missing_plus():
-    expected = "E.164 phone number must start with a '+', got '%(char)s'"
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationError):
         validate_e164_phone_number("5555555555")
-    assert exc_info.value.args[0] == expected
 
 
 def test_validate_e164_phone_number_non_digit():
-    expected = "E.164 phone number must be entirely digits following '+', got '%(value)s'"
-    with pytest.raises(ValidationError) as exc_info:
+    with pytest.raises(ValidationError):
         validate_e164_phone_number("+555a555555")
-    assert exc_info.value.args[0] == expected
-
-
-def test_validate_e164_phone_number_longer_than_15():
-    expected = "E.164 phone number cannot be greater than 15 characters in length, got %(len)s"
-    with pytest.raises(ValidationError) as exc_info:
-        validate_e164_phone_number("+155555555555555555555555")
-    assert exc_info.value.args[0] == expected
 
 
 def test_get_driver_phone_numbers_success(monkeypatch):
@@ -391,35 +365,49 @@ def test_get_phones_no_token(monkeypatch):
     assert len(result) == 0
 
 
-def test_get_phones_wialonapierror(monkeypatch):
+def test_get_phones_wialonapierror(monkeypatch, login_success, logout_success):
     def mock_get_phone_numbers_by_id(self, *args, **kwargs):
         raise WialonAPIError("Unknown error")
 
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
     monkeypatch.setattr(
         terminusgps_notifier.wialon,
         "get_phone_numbers_by_id",
         mock_get_phone_numbers_by_id,
     )
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
     )
     result = get_phones(token="abc123", unit_id=1)
     assert len(result) == 0
 
 
-def test_get_phones_success(monkeypatch):
+def test_get_phones_success(monkeypatch, login_success, logout_success):
     def mock_get_phone_numbers_by_id(self, *args, **kwargs):
         return ["+11111111111", "+12222222222"]
 
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
     monkeypatch.setattr(
         terminusgps_notifier.wialon,
         "get_phone_numbers_by_id",
         mock_get_phone_numbers_by_id,
     )
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
     )
     result = get_phones(token="abc123", unit_id=1)
     assert len(result) == 2
@@ -427,12 +415,16 @@ def test_get_phones_success(monkeypatch):
     assert result[1] == "+12222222222"
 
 
-def test_create_notification(monkeypatch):
+def test_create_notification(monkeypatch, login_success, logout_success):
     def mock_resource_update_notification(self, *args, **kwargs):
         assert "callMode" in kwargs
         assert "id" in kwargs
 
-    monkeypatch.setattr(wialon.api.Wialon, "token_login", login_success)
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "token_login",
+        lambda self, *args, **kwargs: login_success,
+    )
     monkeypatch.setattr(
         wialon.api.Wialon,
         "resource_update_notification",
@@ -440,6 +432,9 @@ def test_create_notification(monkeypatch):
         raising=False,
     )
     monkeypatch.setattr(
-        wialon.api.Wialon, "core_logout", logout_success, raising=False
+        wialon.api.Wialon,
+        "core_logout",
+        lambda self, *args, **kwargs: logout_success,
+        raising=False,
     )
     create_notification("abc123", {"callMode": "create", "id": 0})

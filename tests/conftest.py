@@ -1,5 +1,8 @@
 import pytest
-from django.test import Client
+from django.contrib.auth.models import AnonymousUser
+from django.contrib.messages.storage.fallback import FallbackStorage
+from django.contrib.sessions.backends.signed_cookies import SessionStore
+from django.test import Client, RequestFactory
 
 from terminusgps_notifier.models import Profile
 
@@ -22,6 +25,17 @@ def logout_success():
 @pytest.fixture(scope="session")
 def logout_failure():
     return {"error": 1}
+
+
+@pytest.fixture(scope="function")
+def http_request():
+    factory = RequestFactory()
+    request = factory.get("/")
+    request.session = SessionStore()
+    request.session.update({"wialon_sid": "abc123"})
+    request.user = AnonymousUser()
+    request._messages = FallbackStorage(request)
+    return request
 
 
 @pytest.fixture(scope="session")

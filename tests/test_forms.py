@@ -1,6 +1,7 @@
 import datetime
 
 import pytest
+import wialon.api
 
 from terminusgps_notifier import forms
 
@@ -112,3 +113,20 @@ def test_create_notification_step_four_clean_ta_and_td():
     assert form.is_valid()
     assert form.cleaned_data["ta"] == 0
     assert form.cleaned_data["td"] == 0
+
+
+def test_notification_resource_form_invalid_session(monkeypatch, http_request):
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        lambda self, *args, **kwargs: {
+            "items": [
+                {"id": 1, "nm": "Resource #1"},
+                {"id": 2, "nm": "Resource #2"},
+            ]
+        },
+        raising=False,
+    )
+    form = forms.NotificationResourceForm(http_request)
+    assert form.fields["resource"].choices[0] == (1, "Resource #1")
+    assert form.fields["resource"].choices[1] == (2, "Resource #2")

@@ -1,11 +1,17 @@
+import logging
+
 from django import forms
 from django.contrib.auth.forms import BaseUserCreationForm
 from django.core.validators import validate_comma_separated_integer_list
 from django.db import models
 from django.forms import widgets
+from django.http import HttpRequest
 from django.utils.translation import gettext_lazy as _
 
 from terminusgps_notifier import constants
+from terminusgps_notifier.wialon import WialonAPIError, WialonSession
+
+logger = logging.getLogger(__name__)
 
 
 class WialonNotificationTrigger(models.TextChoices):
@@ -148,6 +154,47 @@ class NotificationDispatchForm(forms.Form):
     unit_name = forms.CharField(required=False)
     location = forms.CharField(required=False)
     date_format = forms.CharField(required=False, initial="%Y-%m-%d %H:%M:%S")
+
+
+class NotificationResourceForm(forms.Form):
+    resource = forms.ChoiceField(choices=[])
+    items_type = forms.ChoiceField(
+        choices=[
+            ("avl_unit", _("Units")),
+            ("avl_unit_group", _("Unit Groups")),
+        ],
+        initial="avl_unit",
+    )
+    units = forms.MultipleChoiceField(choices=[])
+
+    def __init__(self, request: HttpRequest, *args, **kwargs) -> None:
+        super().__init__(*args, **kwargs)
+        if "wialon_sid" in request.session:
+            session = WialonSession(sid=request.session["wialon_sid"])
+            try:
+                response = session.wialon_api.core_search_items(
+                    **{
+                        "spec": {
+                            "itemsType": "avl_resource",
+                            "propName": "sys_name",
+                            "propValueMask": "*",
+                            "sortType": "sys_name",
+                            "propType": "property",
+                        },
+                        "force": 0,
+                        "from": 0,
+                        "to": 0,
+                        "flags": 1,
+                    }
+                )
+            except WialonAPIError as error:
+                logger.exception(error)
+            else:
+                self.fields["resource"] = forms.ChoiceField(
+                    choices=[
+                        (item["id"], item["nm"]) for item in response["items"]
+                    ]
+                )
 
 
 class CreateNotificationStepFourForm(forms.Form):

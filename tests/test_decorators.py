@@ -19,17 +19,6 @@ from terminusgps_notifier.decorators import (
 
 
 @pytest.fixture(scope="function")
-def http_request():
-    factory = RequestFactory()
-    request = factory.get("/")
-    request.session = SessionStore()
-    request.session.update({"wialon_sid": "abc123"})
-    request.user = AnonymousUser()
-    request._messages = FallbackStorage(request)
-    return request
-
-
-@pytest.fixture(scope="function")
 def htmx_request():
     factory = RequestFactory()
     request = factory.get("/", headers={"HX-Request": "true"})

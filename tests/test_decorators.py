@@ -40,6 +40,19 @@ def htmx_request():
     return request
 
 
+@pytest.fixture(scope="function")
+def boosted_request():
+    factory = RequestFactory()
+    request = factory.get(
+        "/", headers={"HX-Request": "true", "HX-Boosted": "true"}
+    )
+    request.session = SessionStore()
+    request.session.update({"wialon_sid": "abc123"})
+    request.user = AnonymousUser()
+    request._messages = FallbackStorage(request)
+    return request
+
+
 def test_persistent_wialon_session_valid_session_continued(
     monkeypatch, http_request
 ):
@@ -149,7 +162,9 @@ def test_get_wialon_api_token_from_user_success(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_htmx_template(http_request, htmx_request, settings, tmp_path):
+def test_htmx_template(
+    http_request, htmx_request, boosted_request, settings, tmp_path
+):
     settings.TEMPLATES = [
         {
             "BACKEND": "django.template.backends.django.DjangoTemplates",
@@ -184,3 +199,8 @@ def test_htmx_template(http_request, htmx_request, settings, tmp_path):
     assert response.template_name == "test.html#main"
     response.render()
     assert response.text == "inner"
+
+    response = decorated_view(boosted_request)
+    assert response.template_name == "test.html"
+    response.render()
+    assert response.text == "outerinner"

@@ -7,11 +7,13 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.http import Http404, HttpResponse
+from django.template.response import TemplateResponse
 from django.test import RequestFactory
 
 import terminusgps_notifier.decorators
 from terminusgps_notifier.decorators import (
     get_wialon_api_token_from_user,
+    htmx_template,
     persistent_wialon_session,
 )
 
@@ -20,6 +22,17 @@ from terminusgps_notifier.decorators import (
 def http_request():
     factory = RequestFactory()
     request = factory.get("/")
+    request.session = SessionStore()
+    request.session.update({"wialon_sid": "abc123"})
+    request.user = AnonymousUser()
+    request._messages = FallbackStorage(request)
+    return request
+
+
+@pytest.fixture(scope="function")
+def htmx_request():
+    factory = RequestFactory()
+    request = factory.get("/", headers={"HX-Request": "true"})
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
     request.user = AnonymousUser()
@@ -133,3 +146,41 @@ def test_get_wialon_api_token_from_user_success(profile):
     profile.refresh_from_db()
     result = get_wialon_api_token_from_user(profile.user)
     assert profile.token == result
+
+
+@pytest.mark.django_db(transaction=True)
+def test_htmx_template(http_request, htmx_request, settings, tmp_path):
+    settings.TEMPLATES = [
+        {
+            "BACKEND": "django.template.backends.django.DjangoTemplates",
+            "DIRS": [tmp_path],
+            "APP_DIRS": True,
+            "OPTIONS": {
+                "context_processors": [
+                    "django.template.context_processors.request",
+                    "django.contrib.auth.context_processors.auth",
+                    "django.contrib.messages.context_processors.messages",
+                ],
+                "autoescape": False,
+            },
+        }
+    ]
+
+    template_path = tmp_path / "test.html"
+    template_path.write_text(
+        "outer{% partialdef main %}inner{% endpartialdef main %}{% partial main %}"
+    )
+
+    @htmx_template("test.html")
+    def decorated_view(http_request):
+        return TemplateResponse(http_request, http_request.template_name)
+
+    response = decorated_view(http_request)
+    assert response.template_name == "test.html"
+    response.render()
+    assert response.text == "outerinner"
+
+    response = decorated_view(htmx_request)
+    assert response.template_name == "test.html#main"
+    response.render()
+    assert response.text == "inner"

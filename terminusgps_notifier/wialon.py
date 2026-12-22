@@ -6,6 +6,7 @@ import urllib.parse
 
 import wialon
 from django.core.exceptions import ValidationError
+from django.utils.translation import gettext_lazy as _
 
 logger = logging.getLogger(__name__)
 
@@ -148,10 +149,16 @@ def generate_act(method: str) -> list[dict]:
 
 def validate_e164_phone_number(value: str) -> None:
     """Raises :py:exec:`~django.core.exceptions.ValidationError` if the value wasn't a properly formatted E.164 phone number."""
+    if not value:
+        raise ValidationError(
+            _("E.164 phone number is required, got '%(value)s'"),
+            code="invalid",
+            params={"value": value},
+        )
     pattern = r"^\+[1-9][0-9]{1,14}"
     if not re.fullmatch(pattern, value):
         raise ValidationError(
-            "E.164 phone number must match the pattern: '%(pattern)s'",
+            _("E.164 phone number must match the pattern: '%(pattern)s'"),
             code="invalid",
             params={"pattern": pattern},
         )

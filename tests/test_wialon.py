@@ -180,19 +180,17 @@ def test_generate_act(method):
     assert method in result["p"]["url"]
 
 
-def test_validate_e164_phone_number_empty_value():
+@pytest.mark.parametrize("value", [None, "", "5555555555", "+555a555555"])
+def test_validate_e164_phone_number_failure(value):
     with pytest.raises(ValidationError):
-        validate_e164_phone_number("")
+        validate_e164_phone_number(value)
 
 
-def test_validate_e164_phone_number_missing_plus():
-    with pytest.raises(ValidationError):
-        validate_e164_phone_number("5555555555")
-
-
-def test_validate_e164_phone_number_non_digit():
-    with pytest.raises(ValidationError):
-        validate_e164_phone_number("+555a555555")
+@pytest.mark.parametrize(
+    "value", ["+15555555555", "+17133049421", "+441632960001"]
+)
+def test_validate_e164_phone_number_success(value):
+    validate_e164_phone_number(value)
 
 
 def test_get_driver_phone_numbers_success(monkeypatch):

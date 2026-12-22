@@ -11,11 +11,10 @@ def test_command_execution_link_type(link_type):
         data={"user_id": 1, "command": "test", "link_type": link_type}
     )
     assert form.is_valid()
-    assert (
-        form.cleaned_data["link_type"] == link_type
-        if link_type is not None
-        else form.cleaned_data["link_type"] == ""
-    )
+    if link_type is None:
+        assert form.cleaned_data["link_type"] == ""
+    else:
+        assert form.cleaned_data["link_type"] == link_type
 
 
 @pytest.mark.parametrize("flags", [None, 0x0, 0x1, 0x2, 0x10])
@@ -24,11 +23,10 @@ def test_command_execution_flags(flags):
         data={"user_id": 1, "command": "test", "flags": flags}
     )
     assert form.is_valid()
-    assert (
-        form.cleaned_data["flags"] == flags
-        if flags is not None
-        else form.cleaned_data["flags"] == ""
-    )
+    if flags is None:
+        assert form.cleaned_data["flags"] == ""
+    else:
+        assert form.cleaned_data["flags"] == flags
 
 
 @pytest.mark.parametrize("timeout", [-1, "abc"])

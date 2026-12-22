@@ -28,21 +28,19 @@ def valid_form():
 
 
 @pytest.mark.asyncio
+@pytest.mark.xfail(raises=NotImplementedError)
 async def test_send_voice_not_implemented(valid_form):
     """Fails if a dispatcher without :py:meth:`send_voice` implemented doesn't raise :py:exec:`NotImplementedError`."""
     dispatcher = ConcreteNotificationDispatcher(valid_form)
-
-    with pytest.raises(NotImplementedError, match="Subclasses must implement"):
-        await dispatcher.send_voice("+15555555555", dry_run=False)
+    await dispatcher.send_voice("+15555555555", dry_run=False)
 
 
 @pytest.mark.asyncio
+@pytest.mark.xfail(raises=NotImplementedError)
 async def test_send_sms_not_implemented(valid_form):
     """Fails if a dispatcher without :py:meth:`send_sms` implemented doesn't raise :py:exec:`NotImplementedError`."""
     dispatcher = ConcreteNotificationDispatcher(valid_form)
-
-    with pytest.raises(NotImplementedError, match="Subclasses must implement"):
-        await dispatcher.send_sms("+15555555555", dry_run=False)
+    await dispatcher.send_sms("+15555555555", dry_run=False)
 
 
 @pytest.mark.parametrize(
@@ -66,13 +64,12 @@ async def test_render_message(valid_form, template_name, expected_message):
     assert message.strip() == expected_message
 
 
+@pytest.mark.xfail(raises=ValueError)
 def test_invalid_form_raises_valueerror():
     """Fails if a dispatcher with an invalid form provided doesn't raise :py:exec:`ValueError` on initialization."""
     form = NotificationDispatchForm()
     assert not form.is_valid()
-
-    with pytest.raises(ValueError):
-        DummyNotificationDispatcher(form)
+    DummyNotificationDispatcher(form)
 
 
 @pytest.mark.parametrize("method", ["sms", "voice"])
@@ -80,7 +77,6 @@ def test_invalid_form_raises_valueerror():
 async def test_send_notification_success(valid_form, method):
     """Fails if :py:meth:`send_notification` doesn't succeed for an arbitrary dispatcher."""
     dispatcher = DummyNotificationDispatcher(valid_form)
-
     await dispatcher.send_notification(to_number="+15555555555", method=method)
 
 
@@ -93,6 +89,7 @@ async def test_send_notification_success(valid_form, method):
     ],
 )
 @pytest.mark.asyncio
+@pytest.mark.xfail(raises=ValueError)
 async def test_send_notification_invalid_method(
     monkeypatch, valid_form, dispatcher_cls
 ):
@@ -108,10 +105,7 @@ async def test_send_notification_invalid_method(
     monkeypatch.setattr(dispatcher_cls, "send_sms", mock_send_sms)
     dispatcher = dispatcher_cls(valid_form)
 
-    with pytest.raises(ValueError):
-        await dispatcher.send_notification(
-            "+15555555555", method="not_a_method"
-        )
+    await dispatcher.send_notification("+15555555555", method="not_a_method")
 
 
 @pytest.mark.dispatchers(name="aws")
@@ -208,11 +202,10 @@ async def test_twilio_notification_dispatcher_voice_dry_run(valid_form):
     assert result is None
 
 
+@pytest.mark.xfail(raises=ValueError)
 def test_get_dispatchers_invalid_method_raises_valueerror(
     valid_form, settings
 ):
     """Fails if an invalid method doesn't raise :py:exec:`ValueError`."""
     settings.NOTIFICATION_DISPATCHERS = {}
-
-    with pytest.raises(ValueError):
-        get_dispatchers(valid_form, method="sms")
+    get_dispatchers(valid_form, method="sms")

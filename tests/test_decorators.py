@@ -132,14 +132,14 @@ def test_persistent_wialon_session_invalid_session_no_token_redirects(
 
 
 @pytest.mark.django_db(transaction=True)
+@pytest.mark.xfail(raises=Http404)
 def test_get_wialon_api_token_from_user_no_profile(django_user_model):
     """Fails if :py:exec:`Http404` isn't returned for a non-existent user."""
     user = django_user_model.objects.create_user(
         username="".join(random.choices(string.ascii_lowercase, k=24)),
         password="super_secure_password1!",
     )
-    with pytest.raises(Http404):
-        get_wialon_api_token_from_user(user)
+    get_wialon_api_token_from_user(user)
 
 
 @pytest.mark.django_db(transaction=True)

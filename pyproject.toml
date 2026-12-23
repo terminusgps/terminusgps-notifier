@@ -35,6 +35,10 @@ Repository = "https://github.com/terminusgps/terminusgps-notifier"
 [tool.pytest]
 DJANGO_SETTINGS_MODULE = "src.settings.dev"
 asyncio_default_fixture_loop_scope = "session"
+filterwarnings = [
+    "ignore:BasicAuth is deprecated:DeprecationWarning",
+    "ignore:The 'auth' parameter is deprecated:DeprecationWarning",
+]
 markers = [
     "dispatchers"
 ]

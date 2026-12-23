@@ -765,7 +765,39 @@ def test_select_resources_wialonapierror(monkeypatch, client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_select_resources_template(monkeypatch, client, profile):
+def test_select_resources_partial_template(monkeypatch, client, profile):
+    monkeypatch.setattr(
+        terminusgps_notifier.decorators,
+        "wialon_session_is_valid",
+        lambda sid: True,
+    )
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_search_items",
+        lambda self, *args, **kwargs: {
+            "items": [
+                {"id": 1, "nm": "Resource #1"},
+                {"id": 2, "nm": "Resource #2"},
+            ]
+        },
+        raising=False,
+    )
+    client.force_login(profile.user)
+
+    response = client.get(
+        reverse("terminusgps_notifier:select resources"),
+        headers={"HX-Request": "true"},
+    )
+    response.render()
+
+    assert response.status_code == 200
+    assert "<!DOCTYPE html>" not in response.text
+    assert '<option value="1">Resource #1</option>' in response.text
+    assert '<option value="2">Resource #2</option>' in response.text
+
+
+@pytest.mark.django_db(transaction=True)
+def test_select_resources_full_template(monkeypatch, client, profile):
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
         "wialon_session_is_valid",
@@ -789,17 +821,6 @@ def test_select_resources_template(monkeypatch, client, profile):
 
     assert response.status_code == 200
     assert "<!DOCTYPE html>" in response.text
-    assert '<option value="1">Resource #1</option>' in response.text
-    assert '<option value="2">Resource #2</option>' in response.text
-
-    response = client.get(
-        reverse("terminusgps_notifier:select resources"),
-        headers={"HX-Request": "true"},
-    )
-    response.render()
-
-    assert response.status_code == 200
-    assert "<!DOCTYPE html>" not in response.text
     assert '<option value="1">Resource #1</option>' in response.text
     assert '<option value="2">Resource #2</option>' in response.text
 

@@ -704,8 +704,10 @@ def test_select_resources_refresh(monkeypatch, client, profile, force_refresh):
         reverse("terminusgps_notifier:select resources"),
         query_params={"refresh": "on" if force_refresh else "off"},
     )
+    response.render()
 
     assert response.status_code == 200
+    assert '<option value="1">Resource #1</option>' in response.text
 
 
 @pytest.mark.django_db(transaction=True)
@@ -713,7 +715,8 @@ def test_select_resources_context(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         return {
             "items": [
-                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0}
+                {"id": 1, "nm": "Resource #1", "cls": 3, "mu": 1, "uacl": 0},
+                {"id": 2, "nm": "Resource #2", "cls": 3, "mu": 1, "uacl": 0},
             ]
         }
 
@@ -731,13 +734,12 @@ def test_select_resources_context(monkeypatch, client, profile):
     client.force_login(profile.user)
 
     response = client.get(reverse("terminusgps_notifier:select resources"))
+    response.render()
 
     assert response.status_code == 200
+    assert "object_list" in response.context_data
     assert response.context_data["object_list"][0]["id"] == 1
-    assert response.context_data["object_list"][0]["nm"] == "Resource #1"
-    assert response.context_data["object_list"][0]["cls"] == 3
-    assert response.context_data["object_list"][0]["mu"] == 1
-    assert response.context_data["object_list"][0]["uacl"] == 0
+    assert response.context_data["object_list"][1]["id"] == 2
 
 
 @pytest.mark.django_db(transaction=True)

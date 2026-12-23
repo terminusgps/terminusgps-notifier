@@ -1,6 +1,8 @@
 import datetime
 import decimal
 
+import pytest
+
 from terminusgps_notifier.templatetags import date_utils, money_utils
 
 
@@ -13,10 +15,7 @@ def test_timestamp_to_datetime():
     assert date_utils.timestamp_to_datetime(expected.timestamp()) == expected
 
 
-def test_pennies_to_dollars():
-    expected = decimal.Decimal(1) / decimal.Decimal(100)
-    assert money_utils.pennies_to_dollars(1) == expected
-    expected = decimal.Decimal(50) / decimal.Decimal(100)
-    assert money_utils.pennies_to_dollars(50) == expected
-    expected = decimal.Decimal(100) / decimal.Decimal(100)
-    assert money_utils.pennies_to_dollars(100) == expected
+@pytest.mark.parametrize("num_pennies", [1, 50, 100])
+def test_pennies_to_dollars(num_pennies):
+    expected = decimal.Decimal(num_pennies) / decimal.Decimal(100)
+    assert money_utils.pennies_to_dollars(num_pennies) == expected

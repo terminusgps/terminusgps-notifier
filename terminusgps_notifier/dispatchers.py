@@ -171,12 +171,13 @@ class TwilioNotificationDispatcher(NotificationDispatcher):
         )
         message = VoiceResponse()
         message.say(raw, voice=voice)
-        client = Client(http_client=AsyncTwilioHttpClient())
-        return await client.calls.create_async(
-            to=to_number,
-            from_=from_number or settings.TWILIO_FROM_NUMBER,
-            twiml=message,
-        )
+        async with AsyncTwilioHttpClient() as http_client:
+            client = Client(http_client=http_client)
+            return await client.calls.create_async(
+                to=to_number,
+                from_=from_number or settings.TWILIO_FROM_NUMBER,
+                twiml=message,
+            )
 
     async def send_sms(
         self,
@@ -190,12 +191,13 @@ class TwilioNotificationDispatcher(NotificationDispatcher):
         message = await self.render_message(
             "terminusgps_notifier/message_sms.txt"
         )
-        client = Client(http_client=AsyncTwilioHttpClient())
-        return await client.messages.create_async(
-            to=to_number,
-            from_=from_number or settings.TWILIO_FROM_NUMBER,
-            body=message,
-        )
+        async with AsyncTwilioHttpClient() as http_client:
+            client = Client(http_client=http_client)
+            return await client.messages.create_async(
+                to=to_number,
+                from_=from_number or settings.TWILIO_FROM_NUMBER,
+                body=message,
+            )
 
 
 def get_dispatchers(

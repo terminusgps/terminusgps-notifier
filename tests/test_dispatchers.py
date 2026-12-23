@@ -95,14 +95,12 @@ async def test_send_notification_invalid_method(
 ):
     """Fails if :py:meth:`send_notification` doesn't raise :py:exec:`ValueError` when provided with an invalid method."""
 
-    async def mock_send_voice(self, *args, **kwargs):
-        return
-
-    async def mock_send_sms(self, *args, **kwargs):
-        return
-
-    monkeypatch.setattr(dispatcher_cls, "send_voice", mock_send_voice)
-    monkeypatch.setattr(dispatcher_cls, "send_sms", mock_send_sms)
+    monkeypatch.setattr(
+        dispatcher_cls, "send_voice", lambda self, *args, **kwargs: None
+    )
+    monkeypatch.setattr(
+        dispatcher_cls, "send_sms", lambda self, *args, **kwargs: None
+    )
     dispatcher = dispatcher_cls(valid_form)
 
     await dispatcher.send_notification("+15555555555", method="not_a_method")

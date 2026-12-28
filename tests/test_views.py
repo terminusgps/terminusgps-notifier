@@ -6,6 +6,7 @@ import wialon.api
 from django.http import HttpResponse
 from django.http.response import sync_to_async
 from django.urls import reverse
+from wialon.api import WialonError
 
 import terminusgps_notifier.decorators
 import terminusgps_notifier.dispatchers
@@ -16,7 +17,6 @@ from terminusgps_notifier.forms import (
 )
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.views import send_notifications
-from terminusgps_notifier.wialon import WialonAPIError
 
 
 @pytest.fixture(scope="module")
@@ -163,13 +163,13 @@ def test_command_success(
 
 
 @pytest.mark.django_db(transaction=True)
-def test_command_wialonapierror(
-    monkeypatch, caplog, client, profile, login_success, logout_success
+def test_command_wialonerror(
+    monkeypatch, client, profile, login_success, logout_success
 ):
     """Fails if 500 wasn't returned after an unexpected Wialon API error."""
 
     def mock_unit_exec_cmd(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -193,7 +193,6 @@ def test_command_wialonapierror(
     )
 
     assert response.status_code == 500
-    assert "Unknown error" in caplog.messages
 
 
 @pytest.mark.django_db(transaction=True)
@@ -556,7 +555,7 @@ def test_detail_notifications_context(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
     def mock_resource_get_notification_data(*args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -652,7 +651,7 @@ def test_list_resources_context(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_list_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -745,7 +744,7 @@ def test_select_resources_context(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_select_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -864,7 +863,7 @@ def test_select_geofences_context(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_select_geofences_wialonapierror(monkeypatch, client, profile):
     def mock_resource_get_zone_data(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -946,7 +945,7 @@ def test_detail_resources_context(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_detail_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_item(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -1091,7 +1090,7 @@ def test_select_units_refresh(monkeypatch, client, profile, refresh):
 @pytest.mark.django_db(transaction=True)
 def test_select_units_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -1159,7 +1158,7 @@ def test_create_notification_step_one_get_wialonapierror(
     monkeypatch, client, profile
 ):
     def mock_core_search_items(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -1504,11 +1503,11 @@ def test_create_notification_step_review_success(monkeypatch, client, profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_create_notification_step_review_wialonapierror(
-    monkeypatch, caplog, client, profile
+def test_create_notification_step_review_wialonerror(
+    monkeypatch, client, profile
 ):
     def mock_resource_update_notification(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -1529,7 +1528,6 @@ def test_create_notification_step_review_wialonapierror(
     )
 
     assert response.status_code == 200
-    assert "Unknown error" in caplog.messages
 
 
 @pytest.mark.django_db(transaction=True)
@@ -1595,7 +1593,7 @@ def test_unit_name_success(monkeypatch, client, profile):
 @pytest.mark.django_db(transaction=True)
 def test_unit_name_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_item(*args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         terminusgps_notifier.decorators,

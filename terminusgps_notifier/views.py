@@ -23,6 +23,7 @@ from django.views.decorators.http import (
 )
 from django.views.decorators.vary import vary_on_headers
 from django.views.generic import RedirectView
+from wialon.api import WialonError
 
 from terminusgps_notifier import forms
 from terminusgps_notifier.constants import TIMEZONES
@@ -37,7 +38,6 @@ from terminusgps_notifier.dispatchers import (
 )
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.wialon import (
-    WialonAPIError,
     WialonSession,
     generate_act,
     generate_txt,
@@ -192,7 +192,7 @@ def command(request: HttpRequest, unit_id: int) -> HttpResponse:
                     "flags": form.cleaned_data["flags"] or 0,
                 }
             )
-        except WialonAPIError as error:
+        except WialonError as error:
             logger.exception(error)
             return HttpResponse(status=500)
         else:
@@ -329,7 +329,7 @@ def detail_notifications(
             if not notification_id
             else {"itemId": resource_id, "col": [notification_id]}
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.error(request, error)
         object = None
@@ -363,7 +363,7 @@ def list_resources(request: HtmxHttpRequest) -> HttpResponse:
                 "flags": 1,
             }
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.error(request, error)
         object_list = []
@@ -398,7 +398,7 @@ def select_resources(request: HtmxHttpRequest) -> HttpResponse:
                 "flags": 1,
             }
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.error(request, error)
         object_list = []
@@ -422,7 +422,7 @@ def select_geofences(
         response = session.wialon_api.resource_get_zone_data(
             **{"itemId": resource_id}
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.error(request, error)
         object_list = []
@@ -450,7 +450,7 @@ def detail_resources(
         response = session.wialon_api.core_search_item(
             **{"id": resource_id, "flags": 1025}
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.error(request, error)
         object = None
@@ -486,7 +486,7 @@ def select_units(request: HtmxHttpRequest) -> HttpResponse:
                 "flags": 1,
             }
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         messages.warning(request, error)
         object_list = []
@@ -526,7 +526,7 @@ def create_notification_step_one(request: HtmxHttpRequest) -> HttpResponse:
                 "flags": 1,
             }
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         object_list = []
     else:
@@ -619,7 +619,7 @@ def create_notification_step_review(request: HtmxHttpRequest) -> HttpResponse:
     if request.method == "POST":
         try:
             session.wialon_api.resource_update_notification(**params)
-        except WialonAPIError as error:
+        except WialonError as error:
             logger.exception(error)
             messages.error(request, error)
         else:
@@ -659,7 +659,7 @@ def unit_name(request: HtmxHttpRequest, unit_id: int) -> HttpResponse:
         response = session.wialon_api.core_search_item(
             **{"id": unit_id, "flags": 1}
         )
-    except WialonAPIError as error:
+    except WialonError as error:
         logger.exception(error)
         name = None
     else:

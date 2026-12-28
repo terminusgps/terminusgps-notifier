@@ -1,14 +1,13 @@
 import urllib.parse
-from types import SimpleNamespace
 
 import pytest
 import wialon
 from django.core.exceptions import ValidationError
+from wialon.api import WialonError
 
 import terminusgps_notifier.wialon
 from terminusgps_notifier.wialon import (
     NoTokenProvidedError,
-    WialonAPIError,
     WialonSession,
     clean_phones,
     create_notification,
@@ -21,21 +20,6 @@ from terminusgps_notifier.wialon import (
     validate_e164_phone_number,
     wialon_session_is_valid,
 )
-
-
-def test_wialonapierror_code():
-    """Fails if :py:attr:`WialonAPIError.code` wasn't properly set."""
-    ns = SimpleNamespace(_code=4)
-    err = WialonAPIError(ns)
-    assert err.code == 4
-    assert err.message is ns
-    assert err.args[0] is ns
-
-    ns = SimpleNamespace()
-    err = WialonAPIError(ns)
-    assert err.code == 6
-    assert err.message is ns
-    assert err.args[0] is ns
 
 
 def test_wialonsession_env_token(monkeypatch):
@@ -96,7 +80,7 @@ def test_wialonsession_enter_token_provided(monkeypatch, login_success):
 )
 def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
     def mock_core_logout(self, *args, **kwargs):
-        raise wialon.api.WialonError(code, message)
+        raise WialonError(code, message)
 
     monkeypatch.setattr(
         wialon.api.Wialon, "core_logout", mock_core_logout, raising=False
@@ -110,7 +94,7 @@ def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
 
 def test_wialonsession_set_property_no_sid(monkeypatch):
     def mock_core_set_session_property(self, *args, **kwargs):
-        raise wialon.api.WialonError(6, "Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -124,7 +108,7 @@ def test_wialonsession_set_property_no_sid(monkeypatch):
 
 def test_wialonsession_set_property_wialonerror(monkeypatch, caplog):
     def mock_core_set_session_property(self, *args, **kwargs):
-        raise wialon.api.WialonError(6, "Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -175,7 +159,7 @@ def test_wialon_session_is_valid_error_code_1(monkeypatch):
     """Fails if :py:obj:`True` was returned for an invalid Wialon API session id (code 1)."""
 
     def mock_avl_evts(self, *args, **kwargs):
-        raise wialon.api.WialonError(1, "Invalid session")
+        raise WialonError(1, "Invalid session")
 
     monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
     assert not wialon_session_is_valid("abc123")
@@ -185,18 +169,18 @@ def test_wialon_session_is_valid_error_code_1003(monkeypatch):
     """Fails if :py:obj:`True` was returned for an invalid Wialon API session id (code 1003)."""
 
     def mock_avl_evts(self, *args, **kwargs):
-        raise wialon.api.WialonError(1003, "Too many requests")
+        raise WialonError(1003, "Too many requests")
 
     monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
     assert not wialon_session_is_valid("abc123")
 
 
-@pytest.mark.xfail(raises=wialon.api.WialonError)
+@pytest.mark.xfail(raises=WialonError)
 def test_wialon_session_is_valid_unknown_error(monkeypatch):
     """Fails if an unhandled :py:exec:`~wialon.api.WialonError` wasn't propagated to the caller."""
 
     def mock_avl_evts(self, *args, **kwargs):
-        raise wialon.api.WialonError(6, "Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
     wialon_session_is_valid("abc123")
@@ -250,7 +234,7 @@ def test_get_driver_phone_numbers_success(monkeypatch):
 
 def test_get_driver_phone_numbers_wialonapierror(monkeypatch):
     def mock_resource_get_unit_drivers(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -290,7 +274,7 @@ def test_get_cfield_phone_numbers_success(monkeypatch):
 
 def test_get_cfield_phone_numbers_wialonapierror(monkeypatch):
     def mock_core_search_item(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -405,7 +389,7 @@ def test_get_phones_no_token(monkeypatch):
 
 def test_get_phones_wialonapierror(monkeypatch, login_success, logout_success):
     def mock_get_phone_numbers_by_id(self, *args, **kwargs):
-        raise WialonAPIError("Unknown error")
+        raise WialonError(6, "Unknown error")
 
     monkeypatch.setattr(
         wialon.api.Wialon,

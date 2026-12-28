@@ -1,45 +1,17 @@
 import logging
 import os
 import re
-import typing
 import urllib.parse
 
-import wialon
 from django.core.exceptions import ValidationError
 from django.utils.translation import gettext_lazy as _
+from wialon.api import Wialon, WialonError
 
 logger = logging.getLogger(__name__)
 
 
 class NoTokenProvidedError(Exception):
     """Raised when a Wialon API token was expected but not provided."""
-
-
-class WialonAPIError(Exception):
-    """Raised when a Wialon API call fails."""
-
-    def __init__(self, message, *args, **kwargs) -> None:
-        self.message = message
-        # 6 = Unknown error
-        self._code = int(getattr(message, "_code", 6))
-        super().__init__(message, *args, **kwargs)
-
-    @property
-    def code(self) -> int:
-        return self._code
-
-
-class Wialon(wialon.api.Wialon):
-    """Converts :py:exec:`~wialon.api.WialonError`s to :py:exec:`WialonAPIError`s in :py:meth:`~wialon.api.Wialon.call`."""
-
-    def call(
-        self, action_name, *argc, **kwargs
-    ) -> dict[str, typing.Any]:  # pragma: no cover
-        try:
-            result = super().call(action_name, *argc, **kwargs)
-        except wialon.api.WialonError as error:
-            raise WialonAPIError(error)
-        return result
 
 
 class WialonSession:
@@ -116,7 +88,7 @@ class WialonSession:
         if self.wialon_api.sid:
             try:
                 self.wialon_api.core_logout()
-            except wialon.api.WialonError as error:
+            except WialonError as error:
                 logger.exception(error)
             finally:
                 self.wialon_api.sid = None
@@ -142,7 +114,7 @@ class WialonSession:
                 self.wialon_api.core_set_session_property(
                     prop_name=prop_name, prop_value=int(activate)
                 )
-            except wialon.api.WialonError as error:
+            except WialonError as error:
                 logger.exception(error)
 
     @property
@@ -190,7 +162,7 @@ def wialon_session_is_valid(sid: str | None = None) -> bool:
     session = WialonSession(sid=sid)
     try:
         session.wialon_api.avl_evts()
-    except wialon.api.WialonError as error:
+    except WialonError as error:
         if error._code in (1, 1003):  # Invalid session/too many requests
             return False
         raise
@@ -317,8 +289,8 @@ def get_phones(token: str | None, unit_id: int) -> list[str]:
     with WialonSession(token=token) as session:
         try:
             dirty_phones = get_phone_numbers_by_id(unit_id, session)
-        except WialonAPIError as e:
-            logger.exception(e)
+        except WialonError as error:
+            logger.exception(error)
             return []
         else:
             return clean_phones(dirty_phones)
@@ -346,8 +318,8 @@ def get_driver_phone_numbers(
         drivers = session.wialon_api.resource_get_unit_drivers(
             **{"unitId": unit_id}
         )
-    except WialonAPIError as e:
-        logger.exception(e)
+    except WialonError as error:
+        logger.exception(error)
         return []
     else:
         return (
@@ -381,8 +353,8 @@ def get_cfield_phone_numbers(
         response = session.wialon_api.core_search_item(
             **{"id": unit_id, "flags": 8}  # Unit custom fields
         )
-    except WialonAPIError as e:
-        logger.exception(e)
+    except WialonError as error:
+        logger.exception(error)
         return []
     else:
         item = response.get("item", {})

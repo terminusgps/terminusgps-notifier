@@ -73,6 +73,7 @@ async def send_notifications(
             await asyncio.gather(*tasks)
         except Exception as error:
             logger.error("%s failed: '%s'", name, error)
+            continue
         else:
             logger.debug("Dispatched via %s", name)
             return HttpResponse(status=200)

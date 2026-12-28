@@ -50,7 +50,9 @@ def test_send_notifications_all_dispatchers_fail(monkeypatch, dispatch_form):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
+def test_send_notification_one_dispatcher_fails(
+    monkeypatch, dispatch_form, caplog
+):
     class AnotherDummyNotificationDispatcher(
         terminusgps_notifier.dispatchers.DummyNotificationDispatcher
     ):
@@ -79,13 +81,15 @@ def test_send_notification_one_dispatcher_fails(monkeypatch, dispatch_form):
         method="sms",
         phones=["+15555555555"],
         dispatchers=[
-            AnotherDummyNotificationDispatcher(dispatch_form),
             terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
                 dispatch_form
             ),
+            AnotherDummyNotificationDispatcher(dispatch_form),
         ],
     )
     assert response.status_code == 200
+    assert "DummyNotificationDispatcher failed" in caplog.text
+    assert "Dispatched via AnotherDummyNotificationDispatcher" in caplog.text
 
 
 @pytest.mark.django_db(transaction=True)

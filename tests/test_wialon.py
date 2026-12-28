@@ -108,6 +108,59 @@ def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
     assert message in caplog.text
 
 
+def test_wialonsession_set_property_no_sid(monkeypatch):
+    def mock_core_set_session_property(self, *args, **kwargs):
+        raise wialon.api.WialonError(6, "Unknown error")
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_set_session_property",
+        mock_core_set_session_property,
+        raising=False,
+    )
+    session = WialonSession(sid=None)
+    session.set_property("skip_nonactive_items", activate=True)
+
+
+def test_wialonsession_set_property_wialonerror(monkeypatch, caplog):
+    def mock_core_set_session_property(self, *args, **kwargs):
+        raise wialon.api.WialonError(6, "Unknown error")
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_set_session_property",
+        mock_core_set_session_property,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    session.set_property("skip_nonactive_items", activate=True)
+    assert "Unknown error" in caplog.text
+
+
+@pytest.mark.parametrize(
+    "prop_name,activate",
+    [
+        ("skip_nonactive_items", True),
+        ("skip_nonactive_items", False),
+        ("long_values", True),
+        ("long_values", False),
+    ],
+)
+def test_wialonsession_set_property(monkeypatch, prop_name, activate):
+    def mock_core_set_session_property(self, *args, **kwargs):
+        assert kwargs["prop_name"] == prop_name
+        assert kwargs["prop_value"] == int(activate)
+
+    monkeypatch.setattr(
+        wialon.api.Wialon,
+        "core_set_session_property",
+        mock_core_set_session_property,
+        raising=False,
+    )
+    session = WialonSession(sid="abc123")
+    session.set_property(prop_name=prop_name, activate=activate)
+
+
 def test_wialon_session_is_valid(monkeypatch):
     """Fails if :py:obj:`False` was returned for a valid Wialon API session id."""
 

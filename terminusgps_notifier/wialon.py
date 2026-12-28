@@ -125,6 +125,26 @@ class WialonSession:
                 self._gis_sid = None
                 self._logged_in = False
 
+    def set_property(self, prop_name: str, activate: bool = True) -> None:
+        """
+        Configures parameters of the current session.
+
+        :param prop_name: Property name. Options are ``"skip_nonactive_items"`` and ``"long_values"``.
+        :type prop_name: str
+        :param activate: Whether to activate the parameter. Default is :py:obj:`True`.
+        :type activate: bool
+        :returns: Nothing.
+        :rtype: None
+
+        """
+        if self.wialon_api.sid:
+            try:
+                self.wialon_api.core_set_session_property(
+                    prop_name=prop_name, prop_value=int(activate)
+                )
+            except wialon.api.WialonError as error:
+                logger.exception(error)
+
     @property
     def wialon_api(self) -> Wialon:
         """:py:obj:`~wialon.api.Wialon` API wrapper."""

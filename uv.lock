@@ -1767,7 +1767,7 @@ requires-dist = [
     { name = "psycopg2-binary", specifier = ">=2.9.11" },
     { name = "python-wialon", specifier = ">=1.2.4" },
     { name = "redis", extras = ["hiredis"], specifier = ">=6.4.0" },
-    { name = "twilio", specifier = ">=9.10.3" },
+    { name = "twilio", specifier = ">=9.14.1" },
     { name = "types-aioboto3", extras = ["pinpoint-sms-voice-v2"], specifier = ">=15.5.0" },
 ]
 

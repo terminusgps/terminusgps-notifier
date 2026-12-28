@@ -30,6 +30,8 @@ class WialonAPIError(Exception):
 
 
 class Wialon(wialon.api.Wialon):
+    """Converts :py:exec:`~wialon.api.WialonError`s to :py:exec:`WialonAPIError`s in :py:meth:`~wialon.api.Wialon.call`."""
+
     def call(
         self, action_name, *argc, **kwargs
     ) -> dict[str, typing.Any]:  # pragma: no cover
@@ -49,71 +51,122 @@ class WialonSession:
         sid: str | None = None,
         token: str | None = None,
     ) -> None:
+        """
+        Creates a new Wialon API session.
+
+        :param scheme: Protocol to use during Wialon API calls. Default is ``"https"``.
+        :type scheme: str
+        :param host: Wialon API host. Default is ``"hst-api.wialon.com"``.
+        :type host: str
+        :param port: Wialon API port. Default is ``443``.
+        :type port: int
+        :param sid: Optional Wialon API session id. Continues a Wialon API session if provided.
+        :type sid: str | None
+        :param token: Optional Wialon API token. Used to login to the Wialon API. Default is :envvar:`WIALON_TOKEN`.
+        :type token: str | None
+        :returns: Nothing.
+        :rtype: None
+
+        """
         self._wialon_api = Wialon(scheme=scheme, host=host, port=port, sid=sid)
         self._token = token or os.getenv("WIALON_TOKEN")
         self._gis_sid = None
         self._uid = None
         self._username = None
+        self._logged_in = False
 
     def __str__(self) -> str:
-        return f"Session #{self.id}"
+        return f"WialonSession #{self.id}"
 
     def __repr__(self) -> str:
         return f"WialonSession(sid={self.id})"
 
     def __enter__(self) -> "WialonSession":
-        if not self.id:
+        """Logs in and creates a new session if no sid was provided, otherwise continues an existing session."""
+        if not self.wialon_api.sid:
             if not self._token:
                 raise NoTokenProvidedError
             self.login(token=self._token)
         return self
 
-    def __exit__(self, *args, **kwargs) -> None:
-        if self.id:
+    def __exit__(self, *args) -> None:
+        """Logs out of the session if :py:meth:`WialonSession.login` was called, otherwise silently continues the existing session."""
+        if self.logged_in:
             self.logout()
 
     def login(self, token: str) -> None:
-        response = self.wialon_api.token_login(
-            **{"token": token, "flags": 0x1}
-        )
+        """
+        Logs into the Wialon API and creates a new session using ``token``.
+
+        :param token: A valid Wialon API token.
+        :type token: str
+        :returns: Nothing.
+        :rtype: None
+
+        """
+        response = self.wialon_api.token_login(token=token, flags=0x1)
         self.wialon_api.sid = response.get("eid")
         self._username = response.get("au")
         self._uid = response.get("user", {}).get("id")
         self._gis_sid = response.get("gis_sid")
+        self._logged_in = bool(response.get("eid"))
 
     def logout(self) -> None:
-        if sid := self.wialon_api.sid:
-            response = self.wialon_api.core_logout({})
-            if not int(response.get("error")) == 0:
-                logger.error(
-                    "Failed to logout of session #%s: '%s'",
-                    sid,
-                    response.get("message"),
-                )
-            self.wialon_api.sid = None
+        """Logs out of the Wialon API session if the session id was set."""
+        if self.wialon_api.sid:
+            try:
+                self.wialon_api.core_logout()
+            except wialon.api.WialonError as error:
+                logger.exception(error)
+            finally:
+                self.wialon_api.sid = None
+                self._username = None
+                self._uid = None
+                self._gis_sid = None
+                self._logged_in = False
 
     @property
     def wialon_api(self) -> Wialon:
+        """:py:obj:`~wialon.api.Wialon` API wrapper."""
         return self._wialon_api
 
     @property
-    def uid(self) -> str | None:
+    def uid(self) -> int | None:
+        """Wialon session user id."""
         return self._uid
 
     @property
     def username(self) -> str | None:
+        """Wialon session username."""
         return self._username
 
     @property
     def gis_sid(self) -> str | None:
+        """Wialon session GiS id."""
         return self._gis_sid
 
     @property
     def id(self) -> str | None:
+        """Wialon session id."""
         return self.wialon_api.sid
+
+    @property
+    def logged_in(self) -> bool:
+        """Returns whether the session called :py:meth:`login`."""
+        return self._logged_in
 
 
 def wialon_session_is_valid(sid: str | None = None) -> bool:
+    """
+    Returns whether a Wialon session is valid by id.
+
+    :param sid: A Wialon session id. Default is :py:obj:`None`.
+    :type sid: str | None
+    :raises wialon.api.WialonError: If an unexpected Wialon API error occurred.
+    :returns: Whether the Wialon session is valid.
+    :rtype: bool
+
+    """
     session = WialonSession(sid=sid)
     try:
         session.wialon_api.avl_evts()
@@ -126,6 +179,17 @@ def wialon_session_is_valid(sid: str | None = None) -> bool:
 
 
 def generate_txt(user_id: int, message: str) -> str:
+    """
+    Generates and returns the ``txt`` parameter for a Wialon notification.
+
+    :param user_id: A Wialon user id.
+    :type user_id: int
+    :param message: A notification message.
+    :type message: str
+    :returns: A query string.
+    :rtype: str
+
+    """
     return urllib.parse.urlencode(
         {
             "user_id": user_id,
@@ -140,10 +204,21 @@ def generate_txt(user_id: int, message: str) -> str:
     )
 
 
-def generate_act(method: str) -> list[dict]:
-    url = urllib.parse.urljoin(
-        "https://api.terminusgps.com/", f"/v3/notify/{method}/"
-    )
+def generate_act(
+    method: str, base: str = "https://api.terminusgps.com/"
+) -> list[dict]:
+    """
+    Generates and returns the ``act`` parameter for a Wialon notification.
+
+    :param method: A notification method.
+    :type method: str
+    :param base: Base URL.
+    :type base: str
+    :returns: A list of notification action data.
+    :rtype: list[dict]
+
+    """
+    url = urllib.parse.urljoin(base, f"/v3/notify/{method}/")
     return [{"t": "push_messages", "p": {"url": url, "get": 0}}]
 
 

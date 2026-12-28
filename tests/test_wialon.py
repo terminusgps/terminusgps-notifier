@@ -55,7 +55,7 @@ def test_wialonsession_explicit_token(monkeypatch):
 def test_wialonsession_str():
     """Fails if :py:meth:`WialonSession.__str__()` returns an unexpected string."""
     session = WialonSession(sid="abc123")
-    assert str(session) == "Session #abc123"
+    assert str(session) == "WialonSession #abc123"
 
 
 def test_wialonsession_repr():
@@ -89,36 +89,22 @@ def test_wialonsession_enter_token_provided(monkeypatch, login_success):
     assert session.gis_sid == login_success["gis_sid"]
 
 
-def test_wialonsession_exit_sid(monkeypatch, logout_success):
-    """Fails if :py:meth:`__exit__()` doesn't set :py:attr:`id` to :py:obj:`None`."""
+@pytest.mark.parametrize(
+    "code,message",
+    [(1, "Invalid session"), (4, "Non-authorized user"), (6, "Unknown error")],
+)
+def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
+    def mock_core_logout(self, *args, **kwargs):
+        raise wialon.api.WialonError(code, message)
+
     monkeypatch.setattr(
-        wialon.api.Wialon,
-        "core_logout",
-        lambda self, *args, **kwargs: logout_success,
-        raising=False,
+        wialon.api.Wialon, "core_logout", mock_core_logout, raising=False
     )
     session = WialonSession(sid="abc123")
-    assert session.id
-
-    session.__exit__()
-
+    assert session.id == "abc123"
+    session.logout()
     assert session.id is None
-
-
-def test_wialonsession_exit_sid_failure(monkeypatch, logout_failure):
-    """Fails if :py:meth:`__exit__()` doesn't set :py:attr:`id` to :py:obj:`None`."""
-    monkeypatch.setattr(
-        wialon.api.Wialon,
-        "core_logout",
-        lambda self, *args, **kwargs: logout_failure,
-        raising=False,
-    )
-    session = WialonSession(sid="abc123")
-    assert session.id
-
-    session.__exit__()
-
-    assert session.id is None
+    assert message in caplog.text
 
 
 def test_wialon_session_is_valid(monkeypatch):

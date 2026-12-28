@@ -28,7 +28,7 @@ def valid_form():
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(raises=NotImplementedError)
+@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 async def test_send_voice_not_implemented(valid_form):
     """Fails if a dispatcher without :py:meth:`send_voice` implemented doesn't raise :py:exec:`NotImplementedError`."""
     dispatcher = ConcreteNotificationDispatcher(valid_form)
@@ -36,7 +36,7 @@ async def test_send_voice_not_implemented(valid_form):
 
 
 @pytest.mark.asyncio
-@pytest.mark.xfail(raises=NotImplementedError)
+@pytest.mark.xfail(raises=NotImplementedError, strict=True)
 async def test_send_sms_not_implemented(valid_form):
     """Fails if a dispatcher without :py:meth:`send_sms` implemented doesn't raise :py:exec:`NotImplementedError`."""
     dispatcher = ConcreteNotificationDispatcher(valid_form)
@@ -64,7 +64,7 @@ async def test_render_message(valid_form, template_name, expected_message):
     assert message.strip() == expected_message
 
 
-@pytest.mark.xfail(raises=ValueError)
+@pytest.mark.xfail(raises=ValueError, strict=True)
 def test_invalid_form_raises_valueerror():
     """Fails if a dispatcher with an invalid form provided doesn't raise :py:exec:`ValueError` on initialization."""
     form = NotificationDispatchForm()
@@ -89,7 +89,7 @@ async def test_send_notification_success(valid_form, method):
     ],
 )
 @pytest.mark.asyncio
-@pytest.mark.xfail(raises=ValueError)
+@pytest.mark.xfail(raises=ValueError, strict=True)
 async def test_send_notification_invalid_method(
     monkeypatch, valid_form, dispatcher_cls
 ):
@@ -200,7 +200,7 @@ async def test_twilio_notification_dispatcher_voice_dry_run(valid_form):
     assert result is None
 
 
-@pytest.mark.xfail(raises=ValueError)
+@pytest.mark.xfail(raises=ValueError, strict=True)
 def test_get_dispatchers_invalid_method_raises_valueerror(
     valid_form, settings
 ):

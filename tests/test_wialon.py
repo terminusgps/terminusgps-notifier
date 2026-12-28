@@ -48,7 +48,7 @@ def test_wialonsession_repr():
     assert repr(session) == "WialonSession(sid=abc123)"
 
 
-@pytest.mark.xfail(raises=NoTokenProvidedError)
+@pytest.mark.xfail(raises=NoTokenProvidedError, strict=True)
 def test_wialonsession_enter_no_token_provided(monkeypatch):
     """Fails if :py:exec:`NoTokenProvidedError` wasn't raised without a token."""
     monkeypatch.setenv("WIALON_TOKEN", "")
@@ -175,7 +175,7 @@ def test_wialon_session_is_valid_error_code_1003(monkeypatch):
     assert not wialon_session_is_valid("abc123")
 
 
-@pytest.mark.xfail(raises=WialonError)
+@pytest.mark.xfail(raises=WialonError, strict=True)
 def test_wialon_session_is_valid_unknown_error(monkeypatch):
     """Fails if an unhandled :py:exec:`~wialon.api.WialonError` wasn't propagated to the caller."""
 
@@ -205,7 +205,7 @@ def test_generate_act(method):
 
 
 @pytest.mark.parametrize("value", [None, "", "5555555555", "+555a555555"])
-@pytest.mark.xfail(raises=ValidationError)
+@pytest.mark.xfail(raises=ValidationError, strict=True)
 def test_validate_e164_phone_number_failure(value):
     validate_e164_phone_number(value)
 

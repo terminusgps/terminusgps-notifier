@@ -87,6 +87,7 @@ def test_wialonsession_enter_token_provided(monkeypatch, login_success):
     assert session.username == login_success["au"]
     assert session.uid == login_success["user"]["id"]
     assert session.gis_sid == login_success["gis_sid"]
+    assert session.logged_in
 
 
 @pytest.mark.parametrize(

@@ -148,25 +148,7 @@ def test_get_wialon_api_token_from_user_success(profile):
 
 
 @pytest.mark.django_db(transaction=True)
-def test_htmx_template(
-    http_request, htmx_request, boosted_request, settings, tmp_path
-):
-    settings.TEMPLATES = [
-        {
-            "BACKEND": "django.template.backends.django.DjangoTemplates",
-            "DIRS": [tmp_path],
-            "APP_DIRS": True,
-            "OPTIONS": {
-                "context_processors": [
-                    "django.template.context_processors.request",
-                    "django.contrib.auth.context_processors.auth",
-                    "django.contrib.messages.context_processors.messages",
-                ],
-                "autoescape": False,
-            },
-        }
-    ]
-
+def test_htmx_template(http_request, htmx_request, boosted_request, tmp_path):
     template_path = tmp_path / "test.html"
     template_path.write_text(
         "outer{% partialdef main %}inner{% endpartialdef main %}{% partial main %}"

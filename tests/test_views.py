@@ -11,20 +11,9 @@ from wialon.api import WialonError
 import terminusgps_notifier.decorators
 import terminusgps_notifier.dispatchers
 import terminusgps_notifier.views
-from terminusgps_notifier.forms import (
-    NotificationDispatchForm,
-    WialonNotificationTrigger,
-)
+from terminusgps_notifier.forms import WialonNotificationTrigger
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.views import send_notifications
-
-
-@pytest.fixture(scope="module")
-def dispatch_form():
-    """A valid notification dispatch form. (:py:meth:`dispatch_form.is_valid()` always returns :py:obj:`True`)"""
-    return NotificationDispatchForm(
-        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
-    )
 
 
 @pytest.mark.django_db(transaction=True)

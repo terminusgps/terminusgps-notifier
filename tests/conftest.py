@@ -3,6 +3,7 @@ from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 
+from terminusgps_notifier.forms import NotificationDispatchForm
 from terminusgps_notifier.models import Profile
 
 
@@ -47,3 +48,11 @@ def profile(db, admin_user):
 
     """
     return Profile.objects.create(user=admin_user)
+
+
+@pytest.fixture
+def dispatch_form():
+    """A valid notification dispatch form. (:py:meth:`dispatch_form.is_valid()` always returns :py:obj:`True`)"""
+    return NotificationDispatchForm(
+        {"unit_id": 1, "user_id": 1, "message": "test", "msg_time_int": 0}
+    )

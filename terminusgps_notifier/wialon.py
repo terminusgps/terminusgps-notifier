@@ -105,17 +105,16 @@ class WialonSession:
         :type prop_name: str
         :param activate: Whether to activate the parameter. Default is :py:obj:`True`.
         :type activate: bool
+        :raises WialonError: Code 1 = Wialon session was invalid.
+        :raises WialonError: Code 4 = Wrong input parameters, or the property name isn't allowed.
+        :raises WialonError: Code 6 = Session not found or failed to set property.
         :returns: Nothing.
         :rtype: None
 
         """
-        if self.wialon_api.sid:
-            try:
-                self.wialon_api.core_set_session_property(
-                    prop_name=prop_name, prop_value=int(activate)
-                )
-            except WialonError as error:
-                logger.exception(error)
+        self.wialon_api.core_set_session_property(
+            prop_name=prop_name, prop_value=int(activate)
+        )
 
     @property
     def wialon_api(self) -> Wialon:

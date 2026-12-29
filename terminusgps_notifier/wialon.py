@@ -101,9 +101,16 @@ class WialonSession:
         """
         Configures parameters of the current session.
 
-        :param prop_name: Property name. Options are ``"skip_nonactive_items"`` and ``"long_values"``.
+        ``prop_name`` options:
+
+            * ``"skip_nonactive_items"``
+            * ``"long_values"``
+
+        Providing a ``prop_name`` other than one of the above raises :py:exec:`WialonError`.
+
+        :param prop_name: Property/parameter name.
         :type prop_name: str
-        :param activate: Whether to activate the parameter. Default is :py:obj:`True`.
+        :param activate: Whether to activate the property/parameter. Default is :py:obj:`True`.
         :type activate: bool
         :raises WialonError: Code 1 = Wialon session was invalid.
         :raises WialonError: Code 4 = Wrong input parameters, or the property name isn't allowed.

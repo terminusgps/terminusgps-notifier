@@ -8,7 +8,6 @@ from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.signed_cookies import SessionStore
 from django.http import Http404, HttpResponse
 from django.template.response import TemplateResponse
-from django.test import RequestFactory
 
 import terminusgps_notifier.decorators
 from terminusgps_notifier.decorators import (
@@ -18,10 +17,10 @@ from terminusgps_notifier.decorators import (
 )
 
 
-@pytest.fixture(scope="function")
-def htmx_request():
-    factory = RequestFactory()
-    request = factory.get("/", headers={"HX-Request": "true"})
+@pytest.fixture
+def htmx_request(rf):
+    """An anonymous, htmx-powered GET request with a Wialon session id set in its session."""
+    request = rf.get("/", headers={"HX-Request": "true"})
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
     request.user = AnonymousUser()
@@ -29,12 +28,10 @@ def htmx_request():
     return request
 
 
-@pytest.fixture(scope="function")
-def boosted_request():
-    factory = RequestFactory()
-    request = factory.get(
-        "/", headers={"HX-Request": "true", "HX-Boosted": "true"}
-    )
+@pytest.fixture
+def boosted_request(rf):
+    """An anonymous, htmx-powered and boosted GET request with a Wialon session id set in its session."""
+    request = rf.get("/", headers={"HX-Request": "true", "HX-Boosted": "true"})
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
     request.user = AnonymousUser()

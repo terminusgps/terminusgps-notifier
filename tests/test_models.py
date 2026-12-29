@@ -4,7 +4,8 @@ from terminusgps_notifier.models import DispatchLog
 
 
 @pytest.fixture(scope="function")
-def dispatchlog(profile):
+def dispatchlog(db, profile):
+    """A test dispatch log."""
     return DispatchLog.objects.create(
         user_id=profile.user.pk,
         unit_id=1,
@@ -15,13 +16,13 @@ def dispatchlog(profile):
     )
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_profile_str(profile):
     """Fails if Profile.__str__() returns anything other than Profile.user.__str__()."""
     assert str(profile) == str(profile.user)
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_profile_get_wialon_destination_phone_numbers_no_token(profile):
     phones = profile.get_wialon_destination_phone_numbers(12345678)
     assert len(phones) == 0
@@ -61,7 +62,7 @@ def test_profile_reset_messages_count_and_save(profile):
     [(499, 500, True), (500, 500, False), (501, 500, False), (0, 0, False)],
 )
 def test_profile_has_available_messages(
-    messages_count, messages_limit, result, profile
+    profile, messages_count, messages_limit, result
 ):
     profile.messages_count = messages_count
     profile.messages_limit = messages_limit
@@ -70,12 +71,12 @@ def test_profile_has_available_messages(
     assert profile.has_available_messages() == result
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_dispatchlog_get_profile(dispatchlog, profile):
     assert dispatchlog.get_profile() == profile
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_dispatchlog_str(dispatchlog, profile):
     assert str(dispatchlog) == f"DispatchLog #{dispatchlog.pk}"
 

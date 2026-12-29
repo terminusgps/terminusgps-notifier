@@ -22,6 +22,7 @@ class ConcreteNotificationDispatcher(NotificationDispatcher):
 
 @pytest.fixture
 def valid_form():
+    """A valid notification dispatch form. (:py:meth:`valid_form.is_valid()` always returns :py:obj:`True`)"""
     return NotificationDispatchForm(
         data={"user_id": 1, "unit_id": 1, "message": "test", "msg_time_int": 0}
     )

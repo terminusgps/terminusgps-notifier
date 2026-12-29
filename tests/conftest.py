@@ -2,13 +2,13 @@ import pytest
 from django.contrib.auth.models import AnonymousUser
 from django.contrib.messages.storage.fallback import FallbackStorage
 from django.contrib.sessions.backends.signed_cookies import SessionStore
-from django.test import Client, RequestFactory
 
 from terminusgps_notifier.models import Profile
 
 
 @pytest.fixture(scope="session")
 def login_success():
+    """Return value from a successful Wialon API session login."""
     return {
         "eid": "sid",
         "au": "test",
@@ -19,18 +19,20 @@ def login_success():
 
 @pytest.fixture(scope="session")
 def logout_success():
+    """Return value from a successful Wialon API session logout."""
     return {"error": 0}
 
 
 @pytest.fixture(scope="session")
 def logout_failure():
+    """Return value from a failed Wialon API session logout."""
     return {"error": 1}
 
 
-@pytest.fixture(scope="function")
-def http_request():
-    factory = RequestFactory()
-    request = factory.get("/")
+@pytest.fixture
+def http_request(rf):
+    """A basic, anonymous GET request with a Wialon session id set in its session."""
+    request = rf.get("/")
     request.session = SessionStore()
     request.session.update({"wialon_sid": "abc123"})
     request.user = AnonymousUser()
@@ -38,15 +40,10 @@ def http_request():
     return request
 
 
-@pytest.fixture(scope="session")
-def client():
-    """Creates a test HTTP client."""
-    return Client()
+@pytest.fixture
+def profile(db, admin_user):
+    """
+    A test user profile.
 
-
-@pytest.fixture(scope="function")
-def profile(django_user_model):
-    user = django_user_model.objects.create_user(
-        username="testuser", password="super_secure_password1!"
-    )
-    return Profile.objects.create(user=user)
+    """
+    return Profile.objects.create(user=admin_user)

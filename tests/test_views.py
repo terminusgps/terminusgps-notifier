@@ -478,7 +478,7 @@ def test_anonymous_redirect(client, target_url, expected_url):
     assert expected_url in response.url
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_source_code_url(client):
     """Fails if the source code endpoint doesn't redirect to the correct webpage."""
     response = client.get(reverse("terminusgps_notifier:source"))
@@ -500,7 +500,7 @@ def test_dashboard_non_existent_profile(client, django_user_model):
     assert Profile.objects.get(user=user)
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_dashboard_access_token_saved_to_profile(client, profile):
     """Fails if a new access token wasn't saved to the profile."""
     client.force_login(profile.user)
@@ -513,7 +513,7 @@ def test_dashboard_access_token_saved_to_profile(client, profile):
     assert profile.token == "abc123"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_dashboard_context(client, profile):
     """Fails if any expected context variables were missing from the response."""
     client.force_login(profile.user)
@@ -526,7 +526,7 @@ def test_dashboard_context(client, profile):
     )
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_detail_notifications_context(monkeypatch, client, profile):
     def mock_resource_get_notification_data(*args, **kwargs):
         return [{"id": 1, "n": "test", "txt": "test"}]
@@ -557,7 +557,7 @@ def test_detail_notifications_context(monkeypatch, client, profile):
     assert response.context_data["object"]["txt"] == "test"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
     def mock_resource_get_notification_data(*args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -586,7 +586,7 @@ def test_detail_notifications_wialonapierror(monkeypatch, client, profile):
     assert response.context_data["object"] is None
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize("force_refresh", [True, False])
 def test_list_resources_refresh(monkeypatch, client, profile, force_refresh):
     def mock_core_search_items(self, *args, **kwargs):
@@ -621,7 +621,7 @@ def test_list_resources_refresh(monkeypatch, client, profile, force_refresh):
     assert response.status_code == 200
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_list_resources_context(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         return {
@@ -653,7 +653,7 @@ def test_list_resources_context(monkeypatch, client, profile):
     assert response.context_data["object_list"][0]["uacl"] == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_list_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -677,7 +677,7 @@ def test_list_resources_wialonapierror(monkeypatch, client, profile):
     assert len(response.context_data["object_list"]) == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize("force_refresh", [True, False])
 def test_select_resources_refresh(monkeypatch, client, profile, force_refresh):
     def mock_core_search_items(self, *args, **kwargs):
@@ -714,7 +714,7 @@ def test_select_resources_refresh(monkeypatch, client, profile, force_refresh):
     assert '<option value="1">Resource #1</option>' in response.text
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_resources_context(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         return {
@@ -746,7 +746,7 @@ def test_select_resources_context(monkeypatch, client, profile):
     assert response.context_data["object_list"][1]["id"] == 2
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -770,7 +770,7 @@ def test_select_resources_wialonapierror(monkeypatch, client, profile):
     assert len(response.context_data["object_list"]) == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_resources_partial_template(monkeypatch, client, profile):
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -802,7 +802,7 @@ def test_select_resources_partial_template(monkeypatch, client, profile):
     assert '<option value="2">Resource #2</option>' in response.text
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_resources_full_template(monkeypatch, client, profile):
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -831,7 +831,7 @@ def test_select_resources_full_template(monkeypatch, client, profile):
     assert '<option value="2">Resource #2</option>' in response.text
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_geofences_context(monkeypatch, client, profile):
     def mock_resource_get_zone_data(self, *args, **kwargs):
         return [
@@ -865,7 +865,7 @@ def test_select_geofences_context(monkeypatch, client, profile):
     assert response.context_data["object_list"][1][1] == "Geofence #2"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_geofences_wialonapierror(monkeypatch, client, profile):
     def mock_resource_get_zone_data(self, *args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -893,7 +893,7 @@ def test_select_geofences_wialonapierror(monkeypatch, client, profile):
     assert len(response.context_data["object_list"]) == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_detail_resources_context(monkeypatch, client, profile):
     def mock_core_search_item(self, *args, **kwargs):
         return {
@@ -947,7 +947,7 @@ def test_detail_resources_context(monkeypatch, client, profile):
     )
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_detail_resources_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_item(self, *args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -977,7 +977,7 @@ def test_detail_resources_wialonapierror(monkeypatch, client, profile):
     assert response.context_data["object"] is None
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_units_no_resource_raises_http404(monkeypatch, client, profile):
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -991,7 +991,7 @@ def test_select_units_no_resource_raises_http404(monkeypatch, client, profile):
     assert response.status_code == 404
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_units_empty_items_type(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         assert kwargs["spec"]["itemsType"] == "avl_unit"
@@ -1021,7 +1021,7 @@ def test_select_units_empty_items_type(monkeypatch, client, profile):
     assert "object_list" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize("items_type", ["avl_unit", "avl_unit_group"])
 def test_select_units_explicit_items_type(
     monkeypatch, client, profile, items_type
@@ -1057,7 +1057,7 @@ def test_select_units_explicit_items_type(
     assert "object_list" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize("refresh", ["on", "off"])
 def test_select_units_refresh(monkeypatch, client, profile, refresh):
     def mock_core_search_items(self, *args, **kwargs):
@@ -1092,7 +1092,7 @@ def test_select_units_refresh(monkeypatch, client, profile, refresh):
     assert "object_list" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_select_units_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         raise WialonError(6, "Unknown error")
@@ -1120,7 +1120,7 @@ def test_select_units_wialonapierror(monkeypatch, client, profile):
     assert len(response.context_data["object_list"]) == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_one_get(monkeypatch, client, profile):
     def mock_core_search_items(self, *args, **kwargs):
         return {
@@ -1158,7 +1158,7 @@ def test_create_notification_step_one_get(monkeypatch, client, profile):
     assert response.context_data["selected"] == "1"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_one_get_wialonapierror(
     monkeypatch, client, profile
 ):
@@ -1187,7 +1187,7 @@ def test_create_notification_step_one_get_wialonapierror(
     assert len(response.context_data["object_list"]) == 0
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_one_post_redirects(
     monkeypatch, client, profile
 ):
@@ -1226,7 +1226,7 @@ def test_create_notification_step_one_post_redirects(
     assert client.session["step_one_data"]["un"] == ["1", "2", "3"]
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_two_get(monkeypatch, client, profile):
     monkeypatch.setattr(
         terminusgps_notifier.decorators,
@@ -1243,7 +1243,7 @@ def test_create_notification_step_two_get(monkeypatch, client, profile):
     assert "triggers" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "t,p",
     [
@@ -1283,7 +1283,7 @@ def test_create_notification_step_two_post(monkeypatch, client, profile, t, p):
     assert client.session["step_two_data"]["trg"] == {"t": t, "p": p}
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_three_get(client, profile):
     client.force_login(profile.user)
     response = client.get(
@@ -1292,7 +1292,7 @@ def test_create_notification_step_three_get(client, profile):
     assert response.status_code == 200
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "name,message,method",
     [
@@ -1322,7 +1322,7 @@ def test_create_notification_step_three_post(
     assert method in client.session["step_three_data"]["act"][0]["p"]["url"]
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_four_get(client, profile):
     client.force_login(profile.user)
 
@@ -1335,7 +1335,7 @@ def test_create_notification_step_four_get(client, profile):
     assert "form" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 @pytest.mark.parametrize(
     "data",
     [
@@ -1393,7 +1393,7 @@ def test_create_notification_step_four_post(client, profile, data):
     assert client.session["step_four_data"]["fl"] == data["fl"]
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_review_get(monkeypatch, client, profile):
     def mock_resource_update_notification(self, *args, **kwargs):
         return
@@ -1418,7 +1418,7 @@ def test_create_notification_step_review_get(monkeypatch, client, profile):
     assert "params" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_review_success(monkeypatch, client, profile):
     def mock_resource_update_notification(self, *args, **kwargs):
         assert "itemId" in kwargs
@@ -1507,7 +1507,7 @@ def test_create_notification_step_review_success(monkeypatch, client, profile):
     assert "step_four_data" not in client.session
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_create_notification_step_review_wialonerror(
     monkeypatch, client, profile
 ):
@@ -1535,7 +1535,7 @@ def test_create_notification_step_review_wialonerror(
     assert response.status_code == 200
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_trigger_parameters_form_get_without_t_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form")
@@ -1544,7 +1544,7 @@ def test_trigger_parameters_form_get_without_t_returns_404(client):
     assert response.status_code == 404
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_trigger_parameters_form_get_with_invalid_trigger_returns_404(client):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),
@@ -1557,7 +1557,7 @@ def test_trigger_parameters_form_get_with_invalid_trigger_returns_404(client):
 @pytest.mark.parametrize(
     "trigger", [t for t, _ in WialonNotificationTrigger.choices]
 )
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_trigger_parameters_form_context(client, trigger):
     response = client.get(
         reverse("terminusgps_notifier:trigger parameters form"),
@@ -1568,7 +1568,7 @@ def test_trigger_parameters_form_context(client, trigger):
     assert "form" in response.context_data
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_unit_name_success(monkeypatch, client, profile):
     def mock_core_search_item(*args, **kwargs):
         return {"item": {"nm": "test"}}
@@ -1595,7 +1595,7 @@ def test_unit_name_success(monkeypatch, client, profile):
     assert response.context_data["name"] == "test"
 
 
-@pytest.mark.django_db(transaction=True)
+@pytest.mark.django_db
 def test_unit_name_wialonapierror(monkeypatch, client, profile):
     def mock_core_search_item(*args, **kwargs):
         raise WialonError(6, "Unknown error")

@@ -154,7 +154,7 @@ async def test_twilio_notification_dispatcher_voice(valid_form):
     dispatcher = TwilioNotificationDispatcher(valid_form)
 
     result = await dispatcher.send_voice(
-        to_number="+12065556083",  # AWS Simulator
+        to_number="+19036182295",  # AWS Simulator
         dry_run=False,
         voice="woman",
         from_number=None,
@@ -170,7 +170,7 @@ async def test_twilio_notification_dispatcher_sms(valid_form):
     dispatcher = TwilioNotificationDispatcher(valid_form)
 
     result = await dispatcher.send_sms(
-        to_number="+12065556083", dry_run=False, from_number=None
+        to_number="+19036182295", dry_run=False, from_number=None
     )
 
     assert result.status == "queued"
@@ -183,7 +183,7 @@ async def test_twilio_notification_dispatcher_sms_dry_run(valid_form):
     dispatcher = TwilioNotificationDispatcher(valid_form)
 
     result = await dispatcher.send_sms(
-        to_number="+12065556083", dry_run=True, from_number=None
+        to_number="+19036182295", dry_run=True, from_number=None
     )
 
     assert result is None
@@ -196,7 +196,7 @@ async def test_twilio_notification_dispatcher_voice_dry_run(valid_form):
     dispatcher = TwilioNotificationDispatcher(valid_form)
 
     result = await dispatcher.send_voice(
-        to_number="+12065556083", dry_run=True, from_number=None
+        to_number="+19036182295", dry_run=True, from_number=None
     )
 
     assert result is None

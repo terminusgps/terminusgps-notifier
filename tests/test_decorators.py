@@ -174,6 +174,8 @@ def test_htmx_template(
     template_path.write_text(
         "outer{% partialdef main %}inner{% endpartialdef main %}{% partial main %}"
     )
+    expected_full_content = "outerinner"
+    expected_partial_content = "inner"
 
     @htmx_template("test.html")
     def decorated_view(http_request):
@@ -182,14 +184,14 @@ def test_htmx_template(
     response = decorated_view(http_request)
     assert response.template_name == "test.html"
     response.render()
-    assert response.text == "outerinner"
+    assert response.text == expected_full_content
 
     response = decorated_view(htmx_request)
     assert response.template_name == "test.html#main"
     response.render()
-    assert response.text == "inner"
+    assert response.text == expected_partial_content
 
     response = decorated_view(boosted_request)
     assert response.template_name == "test.html"
     response.render()
-    assert response.text == "outerinner"
+    assert response.text == expected_full_content

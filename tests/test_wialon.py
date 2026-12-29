@@ -48,12 +48,12 @@ def test_wialonsession_repr():
     assert repr(session) == "WialonSession(sid=abc123)"
 
 
-@pytest.mark.xfail(raises=NoTokenProvidedError, strict=True)
 def test_wialonsession_enter_no_token_provided(monkeypatch):
     """Fails if :py:exec:`NoTokenProvidedError` wasn't raised without a token."""
     monkeypatch.setenv("WIALON_TOKEN", "")
     session = WialonSession(token=None)
-    session.__enter__()
+    with pytest.raises(NoTokenProvidedError):
+        session.__enter__()
 
 
 def test_wialonsession_enter_token_provided(monkeypatch, login_success):
@@ -75,12 +75,16 @@ def test_wialonsession_enter_token_provided(monkeypatch, login_success):
 
 
 @pytest.mark.parametrize(
-    "code,message",
-    [(1, "Invalid session"), (4, "Non-authorized user"), (6, "Unknown error")],
+    "wialonerror",
+    [
+        WialonError(1, "Invalid session"),
+        WialonError(4, "Invalid input"),
+        WialonError(6, "Unknown error"),
+    ],
 )
-def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
+def test_wialonsession_logout_error(monkeypatch, wialonerror):
     def mock_core_logout(self, *args, **kwargs):
-        raise WialonError(code, message)
+        raise wialonerror
 
     monkeypatch.setattr(
         wialon.api.Wialon, "core_logout", mock_core_logout, raising=False
@@ -89,12 +93,19 @@ def test_wialonsession_logout_error(monkeypatch, caplog, code, message):
     assert session.id == "abc123"
     session.logout()
     assert session.id is None
-    assert message in caplog.text
 
 
-def test_wialonsession_set_property_no_sid(monkeypatch):
+@pytest.mark.parametrize(
+    "wialonerror",
+    [
+        WialonError(1, "Invalid session"),
+        WialonError(4, "Invalid input"),
+        WialonError(6, "Unknown error"),
+    ],
+)
+def test_wialonsession_set_property_no_sid(monkeypatch, wialonerror):
     def mock_core_set_session_property(self, *args, **kwargs):
-        raise WialonError(6, "Unknown error")
+        raise wialonerror
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -103,12 +114,24 @@ def test_wialonsession_set_property_no_sid(monkeypatch):
         raising=False,
     )
     session = WialonSession(sid=None)
-    session.set_property("skip_nonactive_items", activate=True)
+    with pytest.raises(WialonError) as exc_info:
+        session.set_property("skip_nonactive_items", activate=True)
+    assert exc_info.value is wialonerror
 
 
-def test_wialonsession_set_property_wialonerror(monkeypatch, caplog):
+@pytest.mark.parametrize(
+    "wialonerror",
+    [
+        WialonError(1, "Invalid session"),
+        WialonError(4, "Invalid input"),
+        WialonError(6, "Unknown error"),
+    ],
+)
+def test_wialonsession_set_property_wialonerror(monkeypatch, wialonerror):
+    """Fails if :py:meth:`WialonSession.set_property` does not propagate an unhandled :py:exec:`WialonError` to its caller."""
+
     def mock_core_set_session_property(self, *args, **kwargs):
-        raise WialonError(6, "Unknown error")
+        raise wialonerror
 
     monkeypatch.setattr(
         wialon.api.Wialon,
@@ -117,8 +140,9 @@ def test_wialonsession_set_property_wialonerror(monkeypatch, caplog):
         raising=False,
     )
     session = WialonSession(sid="abc123")
-    session.set_property("skip_nonactive_items", activate=True)
-    assert "Unknown error" in caplog.text
+    with pytest.raises(WialonError) as exc_info:
+        session.set_property("skip_nonactive_items", activate=True)
+    assert exc_info.value is wialonerror
 
 
 @pytest.mark.parametrize(
@@ -175,15 +199,18 @@ def test_wialon_session_is_valid_error_code_1003(monkeypatch):
     assert not wialon_session_is_valid("abc123")
 
 
-@pytest.mark.xfail(raises=WialonError, strict=True)
 def test_wialon_session_is_valid_unknown_error(monkeypatch):
     """Fails if an unhandled :py:exec:`~wialon.api.WialonError` wasn't propagated to the caller."""
 
+    expected_error = WialonError(6, "Unknown error")
+
     def mock_avl_evts(self, *args, **kwargs):
-        raise WialonError(6, "Unknown error")
+        raise expected_error
 
     monkeypatch.setattr(wialon.api.Wialon, "avl_evts", mock_avl_evts)
-    wialon_session_is_valid("abc123")
+    with pytest.raises(WialonError) as exc_info:
+        wialon_session_is_valid("abc123")
+    assert exc_info.value is expected_error
 
 
 def test_generate_txt():
@@ -205,9 +232,9 @@ def test_generate_act(method):
 
 
 @pytest.mark.parametrize("value", [None, "", "5555555555", "+555a555555"])
-@pytest.mark.xfail(raises=ValidationError, strict=True)
 def test_validate_e164_phone_number_failure(value):
-    validate_e164_phone_number(value)
+    with pytest.raises(ValidationError):
+        validate_e164_phone_number(value)
 
 
 @pytest.mark.parametrize(

@@ -70,7 +70,7 @@ def profile(db, admin_user):
     return Profile.objects.create(user=admin_user)
 
 
-@pytest.fixture
+@pytest.fixture(scope="session")
 def dispatch_form():
     """A valid notification dispatch form. (:py:meth:`dispatch_form.is_valid()` always returns :py:obj:`True`)"""
     return NotificationDispatchForm(

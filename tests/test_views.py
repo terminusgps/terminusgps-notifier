@@ -4,7 +4,6 @@ from urllib.parse import quote, urlencode
 import pytest
 import wialon.api
 from django.http import HttpResponse
-from django.http.response import sync_to_async
 from django.urls import reverse
 from wialon.api import WialonError
 
@@ -15,94 +14,51 @@ from terminusgps_notifier.forms import WialonNotificationTrigger
 from terminusgps_notifier.models import Profile
 from terminusgps_notifier.views import send_notifications
 
-
-@pytest.mark.django_db(transaction=True)
-def test_send_notifications_all_dispatchers_fail(monkeypatch, dispatch_form):
-    @sync_to_async
-    def mock_send_notification(self, *args, **kwargs):
-        raise Exception
-
-    monkeypatch.setattr(
-        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
-        "send_notification",
-        mock_send_notification,
-    )
-    response = send_notifications(
-        method="sms",
-        phones=["+15555555555"],
-        dispatchers=[
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
-                dispatch_form
-            )
-        ],
-    )
-    assert response.status_code == 500
+PHONE_1 = "+17133049421"
+PHONE_2 = "+15555555555"
 
 
-@pytest.mark.django_db(transaction=True)
-def test_send_notification_one_dispatcher_fails(
-    monkeypatch, dispatch_form, caplog
+class FakeDispatcher:
+    def __init__(self, failing=()):
+        self.failing = failing
+        self.calls = []
+
+    async def send_notification(self, phone, method):
+        self.calls.append((phone, method))
+        if phone in self.failing:
+            raise RuntimeError(f"Couldn't reach {phone}")
+
+
+@pytest.mark.django_db
+@pytest.mark.parametrize(
+    "first_fails,second_fails,second_receives,status",
+    [
+        pytest.param([], [], [], 200, id="no-fallback"),
+        pytest.param([PHONE_2], [], [PHONE_2], 200, id="partial-fallback"),
+        pytest.param(
+            [PHONE_1, PHONE_2], [], [PHONE_1, PHONE_2], 200, id="full-fallback"
+        ),
+        pytest.param([PHONE_2], [PHONE_2], [PHONE_2], 500, id="unreachable"),
+    ],
+)
+def test_send_notifications_fallback(
+    first_fails, second_fails, second_receives, status
 ):
-    class AnotherDummyNotificationDispatcher(
-        terminusgps_notifier.dispatchers.DummyNotificationDispatcher
-    ):
-        pass
-
-    @sync_to_async
-    def mock_send_notification_success(self, *args, **kwargs):
-        return
-
-    @sync_to_async
-    def mock_send_notification_failure(self, *args, **kwargs):
-        raise Exception
-
-    monkeypatch.setattr(
-        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
-        "send_notification",
-        mock_send_notification_failure,
-    )
-    monkeypatch.setattr(
-        AnotherDummyNotificationDispatcher,
-        "send_notification",
-        mock_send_notification_success,
-    )
+    """Fails if :py:func:`send_notifications` does not fallback to alternate dispatcher(s) on an unhandled :py:meth:`send_notification` exception."""
+    dispatcher_one = FakeDispatcher(failing=first_fails)
+    dispatcher_two = FakeDispatcher(failing=second_fails)
 
     response = send_notifications(
         method="sms",
-        phones=["+15555555555"],
-        dispatchers=[
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
-                dispatch_form
-            ),
-            AnotherDummyNotificationDispatcher(dispatch_form),
-        ],
+        phones=["+17133049421", "+15555555555"],
+        dispatchers=[dispatcher_one, dispatcher_two],
     )
-    assert response.status_code == 200
-    assert "DummyNotificationDispatcher failed" in caplog.text
-    assert "Dispatched via AnotherDummyNotificationDispatcher" in caplog.text
 
-
-@pytest.mark.django_db(transaction=True)
-def test_send_notifications_success(monkeypatch, dispatch_form):
-    @sync_to_async
-    def mock_send_notification(self, *args, **kwargs):
-        return
-
-    monkeypatch.setattr(
-        terminusgps_notifier.dispatchers.DummyNotificationDispatcher,
-        "send_notification",
-        mock_send_notification,
-    )
-    response = send_notifications(
-        method="sms",
-        phones=["+15555555555"],
-        dispatchers=[
-            terminusgps_notifier.dispatchers.DummyNotificationDispatcher(
-                dispatch_form
-            )
-        ],
-    )
-    assert response.status_code == 200
+    assert response.status_code == status
+    assert dispatcher_one.calls == [(PHONE_1, "sms"), (PHONE_2, "sms")]
+    assert dispatcher_two.calls == [
+        (phone, "sms") for phone in second_receives
+    ]
 
 
 @pytest.mark.django_db(transaction=True)

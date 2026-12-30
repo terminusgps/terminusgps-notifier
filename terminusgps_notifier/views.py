@@ -63,22 +63,24 @@ async def send_notifications(
     :rtype: :py:obj:`~django.http.HttpResponse`
 
     """
+    pending = phones
     for dispatcher in dispatchers:
-        name = type(dispatcher).__name__
-        tasks = [
-            dispatcher.send_notification(to_number=phone, method=method)
-            for phone in phones
-        ]
-        try:
-            await asyncio.gather(*tasks)
-        except Exception as error:
-            logger.error("%s failed: '%s'", name, error)
-            continue
-        else:
-            logger.debug("Dispatched via %s", name)
-            return HttpResponse(status=200)
-    logger.critical("All dispatchers failed for method: '%s'", method)
-    return HttpResponse(status=500)
+        if not pending:
+            break
+        results = await asyncio.gather(
+            *(
+                dispatcher.send_notification(phone, method)
+                for phone in pending
+            ),
+            return_exceptions=True,
+        )
+        failed: list[str] = []
+        for phone, result in zip(pending, results):
+            if isinstance(result, Exception):
+                logger.exception(result)
+                failed.append(phone)
+        pending = failed
+    return HttpResponse(status=500) if pending else HttpResponse(status=200)
 
 
 @require_POST
